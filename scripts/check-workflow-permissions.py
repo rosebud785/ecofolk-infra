@@ -412,7 +412,7 @@ REDIRECT_ENV = re.compile(r"TF_CLI_ARGS(?:_.*)?|TERRAGRUNT_.*|TG_.*", re.DOTALL)
 
 def _redirect_env_ok(nodes: list[yaml.Node], loader: yaml.SafeLoader) -> bool:
     """For a plan/apply-capable step or job: EVERY redirect-family key in the `env:` of each of `nodes` (step, job,
-    workflow; a nearer value does not excuse a farther one) must be a literal dev path or a plain non-path
+    job container, workflow; a nearer value does not excuse a farther one) must be a literal dev path or a plain non-path
     literal. No env indirection: the value itself is judged."""
     for node in nodes:
         env = _mapping_get(node, loader, "env")
@@ -538,23 +538,25 @@ def tf_violations(path: str) -> list[int]:
             if isinstance(jobs, yaml.MappingNode):
                 for _, job in mapping_items(jobs, loader):
                     job_env, job_wd = _literal_env(job, loader), _default_wd(job, loader)
+                    # `container.env` is set where the job's `run:` steps execute; `services:` run no steps.
+                    container = _mapping_get(job, loader, "container")
                     steps = _mapping_get(job, loader, "steps")
                     if isinstance(steps, yaml.SequenceNode):
                         for st in steps.value:
                             step_wd = _mapping_get(st, loader, "working-directory")
                             wds = [step_wd.value if isinstance(step_wd, yaml.ScalarNode) else None, job_wd, wf_wd]
                             step_envs = [_literal_env(st, loader), job_env, wf_env]
-                            check_unit(scalar_nodes(st), step_envs, wds, [st, job, root])
+                            check_unit(scalar_nodes(st), step_envs, wds, [st, job, container, root])
                             uses_n = _mapping_get(st, loader, "uses")
                             if isinstance(uses_n, yaml.ScalarNode):
                                 ref = uses_n.value.split("@", 1)[0].strip().lower()
                                 if ACTION_FAMILY.search(ref) and ref not in SETUP_ONLY_ACTIONS and not (
                                     no_foreign_env
-                                    and _redirect_env_ok([st, job, root], loader)
+                                    and _redirect_env_ok([st, job, container, root], loader)
                                     and _with_proves_dev(_mapping_get(st, loader, "with"), step_envs)
                                 ):
                                     hits.add(uses_n.start_mark.line + 1)
-                    check_unit(scalar_nodes(job, ("steps",)), [job_env, wf_env], [job_wd, wf_wd], [job, root])
+                    check_unit(scalar_nodes(job, ("steps",)), [job_env, wf_env], [job_wd, wf_wd], [job, container, root])
             skip = ("jobs",)
             rest = [s for k, v in mapping_items(root, loader) if key_name(k) not in skip for s in on_scalars(v, key_name(k))]
             check_unit(rest, [wf_env], [wf_wd], [root])

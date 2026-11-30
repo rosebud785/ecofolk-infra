@@ -1531,6 +1531,38 @@ jobs:
     steps:
       - run: terraform -chdir=environments/dev plan
 EOF2
+run_case env12_container_env_expression fail 'does not prove an environments/dev target' env12_container_env_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      env:
+        TF_CLI_ARGS_apply: \${{ vars.X }}
+    steps:
+      - run: terraform -chdir=environments/dev apply
+EOF2
+run_case env13_container_env_literal_flag_ok pass - env13_container_env_literal_flag_ok.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      env:
+        TF_CLI_ARGS_apply: -no-color
+    steps:
+      - run: terraform -chdir=environments/dev apply
+EOF2
 
 # The live workflows must pass (infra-apply.yml is job-level only and push-triggered).
 live=$(cd "$here/../.." && bash scripts/check-workflows.sh .github/workflows 2>&1) \

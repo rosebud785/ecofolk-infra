@@ -104,7 +104,9 @@ locals {
     "resource.type=\"cloud_run_revision\"",
     "jsonPayload.msg=\"[job:sync-health] ran\"",
   ])
-  # Same horizon rule as the stale-export alert (see below): 24 h < duration + alignment <= 25 h.
+  # Same horizon rule as the stale-export alert (see below): 24 h < duration + alignment <= 25 h. The job runs twice
+  # a day (modules/sync_health, ecofolk-infra#191), so a healthy one is never silent for more than about 12 h, while
+  # the condition cannot fire before 19 h.
   sync_health_absence_duration = "${var.sync_health_absence_duration_seconds}s" # 19 h
   sync_health_alignment_period = "${var.sync_health_alignment_period_seconds}s" # 6 h
 
@@ -536,7 +538,7 @@ resource "google_monitoring_alert_policy" "sync_health" {
   documentation {
     mime_type = "text/markdown"
     content   = <<-EOT
-      **Silence (the third condition):** no `[job:sync-health] ran` line for about 25 h. The job did not run, or its lines are not arriving: check Cloud Scheduler → `sync-health` (last attempt), that the API revision is the real image and not the placeholder, and that no log exclusion or sink change swallowed `jsonPayload.msg="[job:sync-health] ran"`. On dev this pages while the placeholder image is still deployed (ecofolk#408); that is correct and expected.
+      **Silence (the third condition):** no `[job:sync-health] ran` line for 19 to 25 h, though the job runs every 12 h (07:15 and 19:15 CT). The job did not run, or its lines are not arriving: check Cloud Scheduler → `sync-health` (last attempt), that the API revision is the real image and not the placeholder, and that no log exclusion or sink change swallowed `jsonPayload.msg="[job:sync-health] ran"`. On dev this pages while the placeholder image is still deployed (ecofolk#408); that is correct and expected.
 
       **What broke:** the API's daily `sync-health` job logged `sync_health_failed` (a watched sync has not succeeded within twice its cadence, or failed), or an `outbound_usage` line counted at least one HTTP 429 from an external provider (Nominatim or Open-Meteo).
 

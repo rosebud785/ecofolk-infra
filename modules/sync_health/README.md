@@ -1,7 +1,8 @@
 # modules/sync_health (ecofolk-infra#156, ecofolk#1349)
 
-One Cloud Scheduler job, `sync-health`, that POSTs `{api_url}/internal/sync-health` at `15 7 * * *`
-America/Chicago (07:15 CT daily, the app's registry cadence): after the last scheduled sync (the monthly jobs run at 06:00), outside #14's 22:15–04:45 CT dev Cloud SQL
+One Cloud Scheduler job, `sync-health`, that POSTs `{api_url}/internal/sync-health` at `15 7,19 * * *`
+America/Chicago (07:15 CT, the app's registry cadence, and 19:15, so the ran-line absence alert never races a
+run, #191): after the last scheduled sync (the monthly jobs run at 06:00), outside #14's 22:15–04:45 CT dev Cloud SQL
 stop (`docs/alerting-policy.md`). The app's job checks each watched source against its cadence and logs a
 `sync_health_failed {job, reason}` warn line per problem; the alert on it is in `modules/monitoring`.
 

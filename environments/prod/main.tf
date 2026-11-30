@@ -222,7 +222,7 @@ module "sync_soils" {
 }
 
 # sync-health (ecofolk-infra#156, ecofolk#1349): one Cloud Scheduler job POSTs {api}/internal/sync-health daily at
-# 07:15 America/Chicago (the app's registry cadence, after the other syncs), outside the #99 window. Same OIDC pattern and SAME invoker SA as the jobs above; no new SA,
+# 07:15 America/Chicago (the app's registry cadence, after the other syncs) and 19:15 (#191), outside the #99 window. Same OIDC pattern and SAME invoker SA as the jobs above; no new SA,
 # binding or actAs here. The alert on its `sync_health_failed` lines is in module.monitoring.
 module "sync_health" {
   source           = "../../modules/sync_health"

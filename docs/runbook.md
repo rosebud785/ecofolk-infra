@@ -663,8 +663,11 @@ gcloud projects add-iam-policy-binding "$PROJECT" \
 
 # 3. DEV ONLY, after step 2: remove the ecofolk#1465 stopgap.
 gcloud projects remove-iam-policy-binding "$PROJECT" \
-  --member="serviceAccount:${SA}" --role=roles/firebaseauth.viewer --format=none
+  --member="serviceAccount:${SA}" --role=roles/firebaseauth.viewer --condition=None --format=none
 ```
+
+`--condition=None` matters: the project policy holds conditional bindings, so without it the remove stops at a
+prompt and a pasted batch stalls there (ecofolk-infra#190).
 
 `--format=none` matters: both binding commands otherwise print the project's WHOLE IAM policy, every member
 included, into your terminal and any paste of it.
@@ -818,9 +821,10 @@ gcloud storage buckets remove-iam-policy-binding "$BUCKET" \
 **Check (read the grant, not the plan).**
 
 ```bash
+# `storage buckets get-iam-policy` rejects --filter (ecofolk-infra#190), so grep the flattened output.
 gcloud storage buckets get-iam-policy "$BUCKET" --flatten='bindings[].members' \
-  --filter="bindings.members:serviceAccount:${SA}" --format='value(bindings.role)'
-# expect EXACTLY one line: roles/storage.objectUser   (objectAdmin absent)
+  --format='value(bindings.role,bindings.members)' | grep -F "serviceAccount:${SA}"
+# expect EXACTLY one line: roles/storage.objectUser, then the SA   (objectAdmin absent)
 ```
 
 **After it.** A dev upload, a media read and a delete (or the TTL sweep) still succeed as that SA. If any is
@@ -935,9 +939,10 @@ gh variable set GCP_PLAN_SA --repo "$REPO" --body "$PLAN_SA"
 # roles on the project: expect exactly roles/viewer and roles/secretmanager.viewer
 gcloud projects get-iam-policy "$PROJECT" --flatten='bindings[].members' \
   --filter="bindings.members:serviceAccount:${PLAN_SA}" --format='value(bindings.role)'
-# on the state bucket: expect exactly roles/storage.objectViewer
+# on the state bucket: expect exactly one line, roles/storage.objectViewer then the SA
+# (`storage buckets get-iam-policy` rejects --filter, ecofolk-infra#190)
 gcloud storage buckets get-iam-policy "gs://${STATE_BUCKET}" --flatten='bindings[].members' \
-  --filter="bindings.members:serviceAccount:${PLAN_SA}" --format='value(bindings.role)'
+  --format='value(bindings.role,bindings.members)' | grep -F "serviceAccount:${PLAN_SA}"
 # who may impersonate it: expect exactly the one principalSet from step 3
 gcloud iam service-accounts get-iam-policy "$PLAN_SA" --project="$PROJECT" --format='value(bindings.members)'
 # no user-managed keys: expect no output

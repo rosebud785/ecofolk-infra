@@ -144,7 +144,53 @@ run "no_qa_or_dev_names" {
   }
 
   assert {
-    condition     = length(output.scheduler_jobs) == 6
-    error_message = "the prod composition should have 6 scheduler jobs (nightly export, idle-sit sweep, sync-usgs-water, sync-inaturalist, sync-soils, sync-health); update this count if a job was added on purpose"
+    condition     = length(output.scheduler_jobs) == 7
+    error_message = "the prod composition should have 7 scheduler jobs (nightly export, idle-sit sweep, sync-usgs-water, sync-inaturalist, sync-soils, sync-noaa-weather, sync-health); update this count if a job was added on purpose"
+  }
+}
+
+# ecofolk-infra#179: the app registers /internal/sync-noaa-weather only when NOAA_CDO_TOKEN is set, so the prod job and
+# the prod API's mapping land together or not at all. Removing either one fails here.
+run "noaa_job_and_token_mapping_land_together" {
+  # An apply against the mock providers only: a secret's id is unknown at plan. The overrides give the network ids
+  # and API uri the shape cloudrun_api, cloudsql and monitoring validate, which a mock's random strings don't have.
+  command = apply
+
+  override_resource {
+    target = module.network.google_compute_network.vpc
+    values = {
+      id        = "projects/ecofolk-prod/global/networks/mock-vpc"
+      self_link = "https://www.googleapis.com/compute/v1/projects/ecofolk-prod/global/networks/mock-vpc"
+    }
+  }
+
+  override_resource {
+    target = module.network.google_compute_subnetwork.subnet
+    values = {
+      id        = "projects/ecofolk-prod/regions/northamerica-northeast1/subnetworks/mock-subnet"
+      self_link = "https://www.googleapis.com/compute/v1/projects/ecofolk-prod/regions/northamerica-northeast1/subnetworks/mock-subnet"
+    }
+  }
+
+  override_resource {
+    target = module.cloudrun_api.google_cloud_run_v2_service.api
+    values = {
+      uri = "https://mock-api.a.run.app"
+    }
+  }
+
+  assert {
+    condition     = keys(module.cloudrun_api.secret_env) == tolist(["NOAA_CDO_TOKEN"])
+    error_message = "the prod API's secret env key set must be exactly NOAA_CDO_TOKEN (a new secret ref needs an enabled version and an accessor first; update this on purpose), found ${jsonencode(keys(module.cloudrun_api.secret_env))}"
+  }
+
+  assert {
+    condition     = lookup(module.cloudrun_api.secret_env, "NOAA_CDO_TOKEN", "") == module.secrets.secret_ids["NOAA_CDO_TOKEN"]
+    error_message = "NOAA_CDO_TOKEN must reference module.secrets' own NOAA_CDO_TOKEN container"
+  }
+
+  assert {
+    condition     = [for j in output.scheduler_jobs : j if j.name == "sync-noaa-weather"] == [{ name = "sync-noaa-weather", schedule = "0 6 1 * *", time_zone = "America/Chicago" }]
+    error_message = "prod must schedule sync-noaa-weather exactly once, at 0 6 1 * * America/Chicago"
   }
 }

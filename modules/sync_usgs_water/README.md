@@ -1,15 +1,15 @@
 # modules/sync_usgs_water (ecofolk-infra#98, Architect's ruling on #97 / ef#894)
 
 One Cloud Scheduler job, `sync-usgs-water`, that POSTs `{api_url}/internal/sync-usgs-water` at
-`0 5,11,17 * * *` America/Chicago (05:00, 11:00, 17:00 CT), the cadence in the app's table (ecofolk
-`routes/internal.ts`, ef PR #1105). Until this job exists, that cadence does nothing live.
+`0 5 * * *` America/Chicago (daily 05:00 CT), the cadence in the app's registry (ecofolk
+`routes/internal.ts`, ecofolk#1363). Until this job exists, that cadence does nothing live.
 
 | input | default | dev (`environments/dev`) |
 | --- | --- | --- |
 | `api_url` | none | `module.cloudrun_api.uri` |
 | `invoker_sa_email` | none | the existing sweep invoker, `sweep-invoker@<project>.iam.gserviceaccount.com` |
 
-- **The schedule is fixed, not an input.** It must match the app's table, and all three runs are
+- **The schedule is fixed, not an input.** It must match the app's registry, and the run is
   outside #14's 22:15–04:45 CT dev Cloud SQL stop (`docs/alerting-policy.md`). Changing it means
   changing `main.tf` and the test together.
 - **Same credential as `modules/idle_sit_sweep`.** The job carries an `oidc_token` for

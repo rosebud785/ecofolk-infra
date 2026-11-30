@@ -300,8 +300,8 @@ module "idle_sit_sweep" {
 }
 
 # sync-usgs-water (issue #98, Architect's ruling on #97 / ef#894 and cloud spec on #98): one Cloud Scheduler
-# job POSTs {api}/internal/sync-usgs-water at 0 5,11,17 * * * America/Chicago, the cadence in the app's
-# table (ef PR #1105), all outside #14's 22:15–04:45 CT dev Cloud SQL stop. Same OIDC pattern as the sweep
+# job POSTs {api}/internal/sync-usgs-water at 0 5 * * * America/Chicago, the cadence in the app's
+# registry (ecofolk#1363), outside #14's 22:15–04:45 CT dev Cloud SQL stop. Same OIDC pattern as the sweep
 # above, minted for the SAME existing sweep-invoker SA; no new SA, binding or actAs here.
 # Details: modules/sync_usgs_water/README.md.
 #

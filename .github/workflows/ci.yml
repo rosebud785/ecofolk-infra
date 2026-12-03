@@ -141,6 +141,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash scripts/tests/test_check_workflows.sh
       - run: bash scripts/check-workflows.sh
+      # ecofolk-infra#207: the deploy gate's own run block against a stub gh (latest attempt decides, fail closed).
+      - run: bash scripts/tests/test_deploy_gate.sh
       # ecofolk-infra#162: the PR-time plan's static refusals, its names-only comment and hash, and the apply's
       # refuse-on-diff. Each has known-wrong fixtures; jq is on the runner.
       # hcl2json (HashiCorp hcl/v2, pinned by sha256 in scripts/fetch-hcl2json.sh) runs ONLY in CI (Architect, infra#162):

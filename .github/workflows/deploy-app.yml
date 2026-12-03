@@ -44,8 +44,9 @@ name: Deploy app (session-triggered)
 #   GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_DEPLOY_SA (the ecofolk-deploy SA email), GCP_REGION,
 #   AR_REPO (default ecofolk), API_SERVICE (default ecofolk-api), MIGRATE_JOB (default ecofolk-migrate),
 #   CHECK_CONFIG_JOB (default ecofolk-check-config)
-# Environment SECRET: ECOFOLK_READ_TOKEN, a fine-grained token on rosebud785/ecofolk only: Contents: read, Pull
-#   requests: read, Metadata: read, Administration: read (the last only to READ main's required status checks).
+# Environment SECRET: ECOFOLK_READ_TOKEN, a fine-grained token on rosebud785/ecofolk only: Contents, Pull requests,
+#   Administration and Actions, all read; Metadata is automatic. Administration is only to READ main's required status
+#   checks; Actions is to read the workflow runs and jobs that satisfied them.
 
 on:
   workflow_dispatch:
@@ -139,17 +140,30 @@ jobs:
           required="$(gh api "repos/$GH_REPO/branches/main/protection/required_status_checks" --jq '.checks[].context')" \
             || die "could not read main's required status checks (fail closed)"
           [ -n "$required" ] || die "main lists no required status checks (fail closed)"
-          runs="$(gh api "repos/$GH_REPO/commits/$PR_HEAD/check-runs?filter=latest&per_page=100" \
-            --jq '.check_runs[] | [.name, (.conclusion // "none")] | @tsv')" \
-            || die "could not read the check runs for PR #$PR_NUMBER's head"
+          # The Actions jobs API, not check-runs: a fine-grained token cannot be granted check-runs (ef#1417).
+          run_ids="$(gh api --paginate "repos/$GH_REPO/actions/runs?head_sha=$PR_HEAD&per_page=100" --jq '.workflow_runs[].id')" \
+            || die "could not read the workflow runs for PR #$PR_NUMBER's head"
+          jobs=""
+          for run_id in $run_ids; do
+            out="$(gh api --paginate "repos/$GH_REPO/actions/runs/$run_id/jobs?filter=all&per_page=100" \
+              --jq '.jobs[] | [.run_id, .name, .run_attempt, (.conclusion // "none")] | @tsv')" \
+              || die "could not read the jobs of run $run_id for PR #$PR_NUMBER's head"
+            jobs+="$out"$'\n'
+          done
+          # In each run, a job's LATEST attempt decides. Two jobs of one name in that attempt: any non-success wins.
+          latest="$(awk -F'\t' 'NF == 4 { k = $1 FS $2
+              if (!(k in n) || $3 + 0 > n[k]) { n[k] = $3 + 0; c[k] = $4 }
+              else if ($3 + 0 == n[k] && $4 != "success") c[k] = $4 }
+            END { for (k in c) print k FS c[k] }' <<< "$jobs")" || die "could not reduce the jobs to their latest attempts"
+          # Every run that has a job of a required name must have it succeed.
           while IFS= read -r context; do
             [ -n "$context" ] || continue
             seen=0
-            while IFS=$'\t' read -r name conclusion; do
+            while IFS=$'\t' read -r _ name conclusion; do
               [ "$name" = "$context" ] || continue
               seen=1
               [ "$conclusion" = "success" ] || die "required check '$context' on PR #$PR_NUMBER is '$conclusion', not success"
-            done <<< "$runs"
+            done <<< "$latest"
             [ "$seen" = 1 ] || die "required check '$context' did not run on PR #$PR_NUMBER's head"
           done <<< "$required"
           echo "gate passed: $SHA is PR #$PR_NUMBER, every required check succeeded"

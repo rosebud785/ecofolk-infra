@@ -31,8 +31,14 @@
 #        each must be (a) a dev path under the resolver above, or (b) a plain literal that is not a path or
 #        expression (no `/`, `$`, `{{`, `..`, no leading `~` or `.`: `apply`, `true`, `1.9.8`); anything else
 #        (an expression of any kind, a non-dev or absolute path, `..`) is unsafe, and at least one value
-#        must be (a). A token input on a capable action therefore fails: a real need gets a reviewed
-#        allowlist entry, not a wider (b).
+#        must be (a). A token input on a capable action therefore fails. NEVER allowlist an apply-capable
+#        action for it: the allowlist skips the dev proof entirely and stays setup-only. If a real need
+#        appears, a reviewed guard change admits exactly ${{ secrets.GITHUB_TOKEN }} and ${{ github.token }}
+#        as a third value class (not a path, not a target); the dev proof still applies to every other value.
+#      - on a capable step or action, every `env:` key (step, job, job `container:`, workflow) in the tool's own redirect family,
+#        TF_CLI_ARGS, TF_CLI_ARGS_*, TERRAGRUNT_* and TG_*, must be a literal dev path or a plain non-path
+#        literal (as in (b); no expression, no env indirection): `-no-color` passes, `-chdir=environments/prod`
+#        and `TERRAGRUNT_WORKING_DIR: ${{ vars.X }}` fail (#195).
 #      - each capable segment's directory comes from its `-chdir=`, else the step's `working-directory`, else
 #        the job's, else the workflow's `defaults.run.working-directory`; no source = unsafe. It must resolve
 #        to [<prefix>/]environments/dev (then end or `/`; the prefix a fixed relative path, no `..`, no
@@ -47,7 +53,12 @@
 #      of, or a rewrite of, the named dev directory (`TF_DIR="${TF_DIR%dev}prod"`); a subcommand assembled
 #      from variables (`ACTION: apply` ... `terraform "$ACTION"`); an in-workflow shell function or alias
 #      wrapping terraform (`tf() { terraform "$@"; }` then `tf -chdir=... apply`); an action not named for terraform/tofu/terragrunt that runs it internally (a
-#      generic deploy action), the action-level twin of a wrapper script. Defence in depth, same
+#      generic deploy action), the action-level twin of a wrapper script; a redirect-family variable that is not
+#      a key in a literal `env:` mapping (`env:` given as one expression, a write to $GITHUB_ENV, or an `export` or
+#      prefix assignment in `run:` that names no environments/ path); a bare-name redirect value, which passes as a
+#      plain literal (`TERRAGRUNT_WORKING_DIR: prod`: without a `/` it cannot name environments/prod); a
+#      non-directory redirect inside the proven dev directory (`TF_CLI_ARGS: -var-file=prod.tfvars`: what dev's
+#      config is fed is not this rule's subject). Defence in depth, same
 #      bar as #188: the obvious and idiomatic forms are caught, the rest is stated, not chased.
 # Usage: check-workflows.sh [workflow-dir]   (default .github/workflows)
 # Surface path (CODEOWNERS): weakening this needs ARCHITECT APPROVED.

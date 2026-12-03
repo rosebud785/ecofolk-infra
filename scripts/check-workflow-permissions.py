@@ -406,6 +406,26 @@ ACTION_FAMILY = re.compile(r"terraform|tofu|opentofu|terragrunt|plan|apply", re.
 SETUP_ONLY_ACTIONS = frozenset({"hashicorp/setup-terraform", "opentofu/setup-opentofu", "terraform-linters/setup-tflint"})
 
 
+# The tool's own env vars can redirect it past the proven directory (ecofolk-infra#195, Architect c7113327974).
+REDIRECT_ENV = re.compile(r"TF_CLI_ARGS(?:_.*)?|TERRAGRUNT_.*|TG_.*", re.DOTALL)
+
+
+def _redirect_env_ok(nodes: list[yaml.Node], loader: yaml.SafeLoader) -> bool:
+    """For a plan/apply-capable step or job: EVERY redirect-family key in the `env:` of each of `nodes` (step, job,
+    job container, workflow; a nearer value does not excuse a farther one) must be a literal dev path or a plain non-path
+    literal. No env indirection: the value itself is judged."""
+    for node in nodes:
+        env = _mapping_get(node, loader, "env")
+        if not isinstance(env, yaml.MappingNode):
+            continue
+        for k, v in mapping_items(env, loader):
+            if not (isinstance(k, yaml.ScalarNode) and REDIRECT_ENV.fullmatch(k.value)):
+                continue
+            if not (isinstance(v, yaml.ScalarNode) and (_target_ok(v.value, []) or _plain_literal(v.value))):
+                return False
+    return True
+
+
 def _plain_literal(value: str) -> bool:
     """A literal that is not a path or an expression: no `/`, `$`, `{{`, `..`, no leading `~` or `.`."""
     return not ("/" in value or "$" in value or "{{" in value or ".." in value or value.startswith(("~", ".")))
@@ -498,7 +518,13 @@ def tf_violations(path: str) -> list[int]:
             wf_wd = _default_wd(root, loader)
             jobs = _mapping_get(root, loader, "jobs")
 
-            def check_unit(scalars: list[yaml.ScalarNode], envs: list[dict[str, str]], wds: list[str | None]) -> None:
+            def check_unit(
+                scalars: list[yaml.ScalarNode],
+                envs: list[dict[str, str]],
+                wds: list[str | None],
+                env_nodes: list[yaml.Node],
+            ) -> None:
+                redirect_ok = _redirect_env_ok(env_nodes, loader)
                 source_wd = next((w for w in wds if w is not None), None)
                 for sc in scalars:
                     for line, seg in _segments(sc):
@@ -506,30 +532,34 @@ def tf_violations(path: str) -> list[int]:
                             continue
                         m = CHDIR.search(re.sub(r"[\"'\\]", "", seg))
                         source = m.group(1) if m else source_wd
-                        if not (no_foreign_env and _target_ok(source, envs)):
+                        if not (no_foreign_env and redirect_ok and _target_ok(source, envs)):
                             hits.add(line)
 
             if isinstance(jobs, yaml.MappingNode):
                 for _, job in mapping_items(jobs, loader):
                     job_env, job_wd = _literal_env(job, loader), _default_wd(job, loader)
+                    # `container.env` is set where the job's `run:` steps execute; `services:` run no steps.
+                    container = _mapping_get(job, loader, "container")
                     steps = _mapping_get(job, loader, "steps")
                     if isinstance(steps, yaml.SequenceNode):
                         for st in steps.value:
                             step_wd = _mapping_get(st, loader, "working-directory")
                             wds = [step_wd.value if isinstance(step_wd, yaml.ScalarNode) else None, job_wd, wf_wd]
                             step_envs = [_literal_env(st, loader), job_env, wf_env]
-                            check_unit(scalar_nodes(st), step_envs, wds)
+                            check_unit(scalar_nodes(st), step_envs, wds, [st, job, container, root])
                             uses_n = _mapping_get(st, loader, "uses")
                             if isinstance(uses_n, yaml.ScalarNode):
                                 ref = uses_n.value.split("@", 1)[0].strip().lower()
                                 if ACTION_FAMILY.search(ref) and ref not in SETUP_ONLY_ACTIONS and not (
-                                    no_foreign_env and _with_proves_dev(_mapping_get(st, loader, "with"), step_envs)
+                                    no_foreign_env
+                                    and _redirect_env_ok([st, job, container, root], loader)
+                                    and _with_proves_dev(_mapping_get(st, loader, "with"), step_envs)
                                 ):
                                     hits.add(uses_n.start_mark.line + 1)
-                    check_unit(scalar_nodes(job, ("steps",)), [job_env, wf_env], [job_wd, wf_wd])
+                    check_unit(scalar_nodes(job, ("steps",)), [job_env, wf_env], [job_wd, wf_wd], [job, container, root])
             skip = ("jobs",)
             rest = [s for k, v in mapping_items(root, loader) if key_name(k) not in skip for s in on_scalars(v, key_name(k))]
-            check_unit(rest, [wf_env], [wf_wd])
+            check_unit(rest, [wf_env], [wf_wd], [root])
 
             # Reusable-workflow calls: no directory source of their own, so the whole workflow must prove dev
             # (some environments/dev, and nothing else under environments/). A terraform-family `uses:` STEP is

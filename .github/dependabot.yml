@@ -66,10 +66,14 @@ updates:
 
   # ecofolk-infra#187: the pinned deploy-tool lockfile (#177, tools/firebase), which the deploy job installs.
   # Nothing merges these PRs automatically: every bump goes through the normal review.
+  # The deploy job runs the installed binary while holding the deploy identity, so a release must be a week
+  # old before it is proposed: that is the usual window for catching a compromised npm publish.
   - package-ecosystem: npm
     directory: /tools/firebase
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: 'ci(deps)'
     open-pull-requests-limit: 5

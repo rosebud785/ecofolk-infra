@@ -45,6 +45,9 @@ run "api_env_is_exactly_the_spec" {
       "POSTGRES_PORT",
       "POSTGRES_USER",
       "POSTGRES_DB",
+      "POSTGRES_SSL",
+      "POSTGRES_SSL_CA",
+      "POSTGRES_SSL_SERVERNAME",
     ])
     error_message = "the dev API env key set must be exactly the Architect spec (ecofolk#1417 c6884039366): a missing key breaks boot, a stray one (an emulator or dev-stack switch) breaks production mode"
   }

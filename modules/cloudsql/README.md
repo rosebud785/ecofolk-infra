@@ -54,4 +54,6 @@ Cloud SQL Postgres 16: private IP only, backups on, the IAM auth flag set (ecofo
 | protections | Deletion protection, backup/PITR and the C2 ops windows as planned, for environments/prod's tests (#144). |
 | resource_names | Every resource name this module sets, as <type>/<name> (#13's dev/qa collision test). |
 | scheduler_jobs | This module's Cloud Scheduler jobs (name, schedule, time_zone), for environments/dev's stop-window test (#99). |
+| server_ca_cert_pem | Every PEM in the instance's server_ca_cert, concatenated: the app's POSTGRES_SSL_CA. |
+| server_cert_common_name | Subject CN of the instance's server certificate under its per-instance CA (<project>:<instance>): the app's POSTGRES_SSL_SERVERNAME. |
 <!-- END_TF_DOCS -->

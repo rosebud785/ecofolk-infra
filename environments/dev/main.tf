@@ -138,7 +138,16 @@ locals {
 locals {
   api_service_account_email = "${var.api_service_account_id}@${var.project_id}.iam.gserviceaccount.com"
 
-  api_env_vars = {
+  # ecofolk-infra#194 (ecofolk#1480): verified TLS to Cloud SQL, ONE source for the API, the check-config job and the
+  # migrate job. The server's private IP never matches its certificate by name, so the app compares the certificate's CN
+  # with POSTGRES_SSL_SERVERNAME instead. The CA is a public certificate. tests/postgres_tls.tftest.hcl.
+  postgres_tls_env = {
+    POSTGRES_SSL            = "verify"
+    POSTGRES_SSL_CA         = module.cloudsql.server_ca_cert_pem
+    POSTGRES_SSL_SERVERNAME = module.cloudsql.server_cert_common_name
+  }
+
+  api_env_vars = merge(local.postgres_tls_env, {
     INTERNAL_AUDIENCE_BASE = local.api_base_url
     INTERNAL_INVOKER_EMAIL = local.sweep_invoker_email
 
@@ -154,7 +163,7 @@ locals {
     POSTGRES_PORT       = "5432" # the code default is 5440 (the local dev stack's)
     POSTGRES_USER       = "ecofolk"
     POSTGRES_DB         = module.cloudsql.database_name
-  }
+  })
 
   # Secret Manager secrets mapped as secret_key_ref at "latest" (issue #66). Three, not four: the retired sweep shared secret is
   # gone from the API (ecofolk#1108, one OIDC verifier on /internal), so no env var is mapped for it. A name
@@ -259,14 +268,14 @@ module "migrate_job" {
   network         = module.network.network_id
   subnetwork      = module.network.subnet_id
 
-  env_vars = {
+  env_vars = merge(local.postgres_tls_env, {
     DB_HOST                     = module.cloudsql.private_ip_address
     DB_NAME                     = module.cloudsql.database_name
     DB_IAM_USER                 = trimsuffix(local.migrate_sa_email, ".gserviceaccount.com")
     DB_INSTANCE_CONNECTION_NAME = module.cloudsql.connection_name
     # The API's runtime DB user (config.ts default): the migrate CLI grants it DML after migrating (ecofolk#1180).
     DB_RUNTIME_USER = "ecofolk"
-  }
+  })
 
   # The job's ONE secret (Architect, ecofolk#1180 ruling (3)): the value the migrator sets on ecofolk_ingest, the
   # same Secret Manager ref the API maps. Not a DB login: the migrator logs in by IAM.

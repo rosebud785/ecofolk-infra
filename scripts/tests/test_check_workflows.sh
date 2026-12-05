@@ -1484,6 +1484,86 @@ stepcase t2_terragrunt_run_all fail '      - run: terragrunt run-all apply'
 stepcase t3_terragrunt_dev_ok pass '      - run: terragrunt -chdir=environments/dev plan'
 stepcase d1_dev_still_passes pass '      - run: terraform -chdir=environments/dev plan'
 
+# ecofolk-infra#195 (Architect c7113327974): the tool's own redirect env vars on a capable step.
+TG_ACTION='      - uses: gruntwork-io/terragrunt-action@'"$SHA"'
+        with:
+          tg_dir: environments/dev'
+stepcase env1_working_dir_from_vars_action fail "$TG_ACTION"'
+        env:
+          TERRAGRUNT_WORKING_DIR: ${{ vars.TG_DIR }}'
+stepcase env2_cli_args_apply_chdir_prod fail '      - run: terraform -chdir=environments/dev apply
+        env:
+          TF_CLI_ARGS_apply: -chdir=environments/prod'
+stepcase env3_cli_args_literal_flag_ok pass '      - run: terraform -chdir=environments/dev apply
+        env:
+          TF_CLI_ARGS: -no-color'
+stepcase env4_workflow_level_tg_expression fail '      - run: terraform -chdir=environments/dev plan' '  TG_WORKING_DIR: ${{ vars.X }}'
+stepcase env5_cli_args_expression fail '      - run: terraform -chdir=environments/dev plan
+        env:
+          TF_CLI_ARGS_init: ${{ inputs.args }}'
+stepcase env6_working_dir_non_dev_path fail "$TG_ACTION"'
+        env:
+          TERRAGRUNT_WORKING_DIR: infra/other'
+stepcase env7_working_dir_dev_ok pass "$TG_ACTION"'
+        env:
+          TERRAGRUNT_WORKING_DIR: environments/dev
+          TG_NON_INTERACTIVE: "true"'
+stepcase env8_step_value_does_not_excuse_workflow fail '      - run: terraform -chdir=environments/dev plan
+        env:
+          TF_CLI_ARGS: -no-color' '  TF_CLI_ARGS: ${{ vars.X }}'
+stepcase env9_not_capable_step_unaffected pass '      - run: echo hi
+        env:
+          TG_WORKING_DIR: ${{ vars.X }}'
+stepcase env10_unrelated_key_ok pass '      - run: terraform -chdir=environments/dev plan
+        env:
+          TF_VAR_name: ${{ vars.X }}'
+run_case env11_job_level fail 'does not prove an environments/dev target' envjob.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    env:
+      TERRAGRUNT_CONFIG: \${{ vars.CFG }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case env12_container_env_expression fail 'does not prove an environments/dev target' env12_container_env_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      env:
+        TF_CLI_ARGS_apply: \${{ vars.X }}
+    steps:
+      - run: terraform -chdir=environments/dev apply
+EOF2
+run_case env13_container_env_literal_flag_ok pass - env13_container_env_literal_flag_ok.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      env:
+        TF_CLI_ARGS_apply: -no-color
+    steps:
+      - run: terraform -chdir=environments/dev apply
+EOF2
+
 # The live workflows must pass (infra-apply.yml is job-level only and push-triggered).
 live=$(cd "$here/../.." && bash scripts/check-workflows.sh .github/workflows 2>&1) \
   && echo "ok   live_workflows_pass" || { echo "FAIL live_workflows_pass: $live"; failures=$((failures + 1)); }

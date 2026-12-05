@@ -53,6 +53,15 @@ locals {
   # (firebaseauth.users.get + users.update) in the shared project, so QA needs no grant of its own.
   # See docs/runbook.md section 6.
   runtime_sa_email = "${var.api_service_account_id}@${var.project_id}.iam.gserviceaccount.com"
+
+  # ecofolk-infra#194 (ecofolk#1480): verified TLS to Cloud SQL, one source for the API and the migrate job, as in
+  # dev. The values are DEV's instance's, which is the one QA connects to, read from the data source (QA has no
+  # module.cloudsql). tests/postgres_tls.tftest.hcl.
+  postgres_tls_env = {
+    POSTGRES_SSL            = "verify"
+    POSTGRES_SSL_CA         = join("\n", [for c in data.google_sql_database_instance.dev.server_ca_cert : trimspace(c.cert)])
+    POSTGRES_SSL_SERVERNAME = "${var.project_id}:${data.google_sql_database_instance.dev.name}"
+  }
 }
 
 # Dev's network (C1). Lookups fail the plan if dev's network isn't there, rather than creating another.
@@ -94,6 +103,7 @@ module "cloudrun_api" {
   service_account = local.runtime_sa_email
   network         = data.google_compute_network.dev.id
   subnetwork      = data.google_compute_subnetwork.dev.id
+  env_vars        = local.postgres_tls_env
 }
 
 # QA's schema migrator (#145): modules/migrate_job (#140, ecofolk#1169's schema path) as ecofolk-migrate-qa,
@@ -117,14 +127,14 @@ module "migrate_job" {
   network         = data.google_compute_network.dev.id
   subnetwork      = data.google_compute_subnetwork.dev.id
 
-  env_vars = {
+  env_vars = merge(local.postgres_tls_env, {
     DB_HOST                     = data.google_sql_database_instance.dev.private_ip_address
     DB_NAME                     = module.sql_database.database_name
     DB_IAM_USER                 = trimsuffix(local.runtime_sa_email, ".gserviceaccount.com")
     DB_INSTANCE_CONNECTION_NAME = data.google_sql_database_instance.dev.connection_name
     # QA's runtime DB user (#13): the migrate CLI grants it DML after migrating (ecofolk#1180).
     DB_RUNTIME_USER = module.sql_database.user_name
-  }
+  })
 }
 
 output "migrate_job_name" {

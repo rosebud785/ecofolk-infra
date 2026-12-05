@@ -71,3 +71,18 @@ output "protections" {
   }
   description = "Deletion protection, backup/PITR and the C2 ops windows as planned, for environments/prod's tests (#144)."
 }
+
+# #194 (ecofolk#1480): what a client needs to verify this instance over its private IP. Public values, no secret:
+# the CA CERTIFICATE (never a key) and the name the server certificate carries.
+output "server_ca_cert_pem" {
+  value       = join("\n", [for c in google_sql_database_instance.postgres.server_ca_cert : trimspace(c.cert)])
+  description = "Every PEM in the instance's server_ca_cert, concatenated: the app's POSTGRES_SSL_CA."
+  # The provider marks the attribute sensitive. Kept so: the certificate is public, but nothing needs it printed in
+  # this public repo's plan logs.
+  sensitive = true
+}
+
+output "server_cert_common_name" {
+  value       = "${var.project_id}:${google_sql_database_instance.postgres.name}"
+  description = "Subject CN of the instance's server certificate under its per-instance CA (<project>:<instance>): the app's POSTGRES_SSL_SERVERNAME."
+}

@@ -23,7 +23,7 @@ Current jobs:
 | `sync-inaturalist` | `modules/sync_inaturalist` (#174) | `30 5 * * *` | No (05:30); dev and prod |
 | `sync-soils` | `modules/sync_soils` (#174) | `0 6 2 * *` | No (06:00, monthly on the 2nd); dev and prod |
 | `sync-noaa-weather` | `modules/sync_noaa_weather` (#174) | `0 6 1 * *` | No (06:00, monthly on the 1st); **dev only**, until the prod API maps `NOAA_CDO_TOKEN` |
-| `sync-health` | `modules/sync_health` (#156) | `15 7 * * *` | No (07:15); enforced by this job and its tftest. After the last scheduled sync: the app's registry puts iNat at 05:30, usgs at 05/11/17 and the monthly jobs at 06:00 on the 1st/2nd |
+| `sync-health` | `modules/sync_health` (#156; twice a day since #191) | `15 7,19 * * *` | No (07:15, 19:15); enforced by this job and its tftest. The 07:15 run is after the morning syncs: the app's registry puts iNat at 05:30, usgs at 05/11/17 and the monthly jobs at 06:00 on the 1st/2nd. The 19:15 run keeps the "ran"-line absence alert from racing the next run (#191) |
 
 The `idle_sit_sweep` module default (`0 */2 * * *`) does run inside the window (00:00, 02:00, 04:00).
 It is safe only because `environments/dev` overrides it, so any new environment that has a stopped

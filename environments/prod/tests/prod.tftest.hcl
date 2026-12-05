@@ -21,6 +21,19 @@ override_data {
   }
 }
 
+# ecofolk-infra#194: two CA entries, as during a rotation, so the concatenation is asserted. Placeholder text, not
+# certificates. override_during = plan makes them known to a plan.
+override_resource {
+  target          = module.cloudsql.google_sql_database_instance.postgres
+  override_during = plan
+  values = {
+    server_ca_cert = [
+      { cert = "-----BEGIN CERTIFICATE-----\nfirst\n-----END CERTIFICATE-----\n" },
+      { cert = "-----BEGIN CERTIFICATE-----\nsecond\n-----END CERTIFICATE-----" },
+    ]
+  }
+}
+
 # The service account emails are built with format() so no address literal sits in the file for the secret-scan
 # gitleaks rules to flag (as in environments/dev/tests/internal_oidc.tftest.hcl).
 variables {
@@ -146,5 +159,19 @@ run "no_qa_or_dev_names" {
   assert {
     condition     = length(output.scheduler_jobs) == 6
     error_message = "the prod composition should have 6 scheduler jobs (nightly export, idle-sit sweep, sync-usgs-water, sync-inaturalist, sync-soils, sync-health); update this count if a job was added on purpose"
+  }
+}
+
+run "both_runtimes_get_verified_postgres_tls" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for env_vars in [module.cloudrun_api.env_vars, module.migrate_job.env_vars] :
+      lookup(env_vars, "POSTGRES_SSL", "") == "verify"
+      && lookup(env_vars, "POSTGRES_SSL_CA", "") == "-----BEGIN CERTIFICATE-----\nfirst\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nsecond\n-----END CERTIFICATE-----"
+      && lookup(env_vars, "POSTGRES_SSL_SERVERNAME", "") == "ecofolk-prod:ecofolk-pg"
+    ])
+    error_message = "prod's API service and migrate job must each get POSTGRES_SSL=verify, every server CA PEM and prod's own certificate name"
   }
 }

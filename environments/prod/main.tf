@@ -39,6 +39,14 @@ provider "google-beta" {
 
 locals {
   project_id = "ecofolk-prod"
+
+  # ecofolk-infra#194 (ecofolk#1480): verified TLS to Cloud SQL, one source for the API and the migrate job, as in
+  # dev, from prod's own instance. In place before the go-live apply (ecofolk#400).
+  postgres_tls_env = {
+    POSTGRES_SSL            = "verify"
+    POSTGRES_SSL_CA         = module.cloudsql.server_ca_cert_pem
+    POSTGRES_SSL_SERVERNAME = module.cloudsql.server_cert_common_name
+  }
 }
 
 module "project" {
@@ -112,6 +120,7 @@ module "cloudrun_api" {
   service_account = "${var.api_service_account_id}@${local.project_id}.iam.gserviceaccount.com"
   network         = module.network.network_id
   subnetwork      = module.network.subnet_id
+  env_vars        = local.postgres_tls_env
 
   depends_on = [module.project, module.network]
 }
@@ -145,14 +154,14 @@ module "migrate_job" {
   network         = module.network.network_id
   subnetwork      = module.network.subnet_id
 
-  env_vars = {
+  env_vars = merge(local.postgres_tls_env, {
     DB_HOST                     = module.cloudsql.private_ip_address
     DB_NAME                     = module.cloudsql.database_name
     DB_IAM_USER                 = trimsuffix(var.migrate_service_account_email, ".gserviceaccount.com")
     DB_INSTANCE_CONNECTION_NAME = module.cloudsql.connection_name
     # The API's runtime DB user (config.ts default), as in dev (ecofolk#1180).
     DB_RUNTIME_USER = "ecofolk"
-  }
+  })
 
   secret_env = {
     POSTGRES_INGEST_PASSWORD = module.secrets.secret_ids["POSTGRES_INGEST_PASSWORD"]

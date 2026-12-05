@@ -509,7 +509,7 @@ jobs:
           [ "$READY" = "$REVISION" ] || fail "revision $REVISION is not the latest Ready revision"
           [ "$(printf '%s' "$TRAFFIC" | tr -s '[:space:]' ' ' | sed 's/ $//')" = "$REVISION 100" ] || fail "revision $REVISION does not hold 100% of traffic"
           REV_DIGEST="$(gcloud run revisions describe "$REVISION" --region "$REGION" --project "$PROJECT" --format='value(status.imageDigest)')"
-          case "$REV_DIGEST" in *"$DIGEST") ;; *) fail "revision runs a different image digest than the one pushed" ;; esac
+          case "$REV_DIGEST" in *"$DIGEST") ;; *) fail "revision runs a different image digest than the one pushed (got: '$REV_DIGEST', want suffix: '$DIGEST')" ;; esac
           URL="$(d 'value(status.url)')"
           HEALTH="$(curl -fsS --max-time 20 "$URL/health")" || fail "/health did not answer"
           printf '%s' "$HEALTH" | grep -q '"status" *: *"ok"' || fail "/health is not ok"

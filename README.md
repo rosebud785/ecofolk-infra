@@ -32,7 +32,7 @@ scripts/             check-region-pin.sh (ef#391), check-workflows.sh (E4), test
 .terraform-docs.yml  terraform-docs config for the generated block in each modules/<name>/README.md (#11)
 .gitleaks.toml       secret-scan rules (#33); allowlist only via .gitleaksignore
 .trivyignore         trivy config baseline (#9): each suppressed check ID with a one-line reason and an issue ref
-.github/dependabot.yml weekly Dependabot PRs: terraform per env/module dir, plus github-actions (#10)
+.github/dependabot.yml weekly Dependabot PRs: terraform per env/module dir, github-actions (#10), and npm for tools/firebase (#187)
 CONTRIBUTING.md      the boundary (no credentials, IAM or id-token; claude/* branches) and the copy-in checklist
 policy/              conftest rules over the HCL (#7): Cloud Run / Cloud SQL / bucket limits, IAM boundary
 ```

@@ -629,10 +629,13 @@ jobs:
             [ -n "${!v}" ] || missing="$missing $v"
           done
           [ -z "$missing" ] || die "setting(s) not set for $ENV_NAME:$missing"
+          # Shape first, mask after: a runner command covers only its own line, so masking an address with an embedded
+          # newline would print the rest of it as ordinary output. GitHub already masks the secret itself; this is the
+          # belt, and it is only ever given a value that is one line. A refusal prints nothing of the value.
           [ -n "$ADDR" ] || die "address secret missing or malformed"
-          echo "::add-mask::$ADDR"
           addr_re='^[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'
           [[ "$ADDR" =~ $addr_re ]] || die "address secret missing or malformed"
+          echo "::add-mask::$ADDR"
           echo "ok: $TASK on $ENV_NAME"
 
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0

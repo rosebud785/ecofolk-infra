@@ -23,6 +23,18 @@ name: Deploy app (session-triggered)
 #
 # Trigger: workflow_dispatch ONLY (no push, no PR). A session runs
 #   gh workflow run deploy-app.yml -f env=dev -f sha=<40-hex ecofolk commit>
+# Invite tasks (ecofolk#1500, Architect c7466062925): `task` is deploy (default), invite-count or invite-add. They run
+# the ecofolk-owned invite CLI in the EXISTING migrate job, by command override, so nobody needs a SQL console or admin
+# rights:
+#   gh workflow run deploy-app.yml -f env=dev -f task=invite-count
+#   gh workflow run deploy-app.yml -f env=dev -f task=invite-add -f tag=<label>     (^[a-z0-9][a-z0-9-]{0,63}$)
+# Only job `invite-add` or `invite-count` runs (dev only, main only, id-token, NO npm, NO ecofolk checkout); resolve, build, tools and deploy run
+# only for task=deploy, which still requires a valid sha. The address is the gcp-dev ENVIRONMENT SECRET INVITE_ADDRESS,
+# entered by Andy in GitHub, never a workflow input (inputs are dispatch metadata, and this repo's logs are public). It
+# reaches one step through env: only, is masked and shape-checked, and is never echoed. invite-add prints the execution
+# name and the outcome and reads no log; invite-count may print the CLI's one `total N used N unused N` line.
+# Residual (accepted in ecofolk#1496): the address is in the Cloud Run execution's override record, a private GCP project.
+# Still no --set-*, --update-* or --service-account on the job.
 # Environments: gcp-dev (no reviewer) and gcp-prod (required reviewer: Andy, branches: main only). Every job that reads
 # the ECOFOLK_READ_TOKEN or an environment variable names the environment, so a prod run asks for the approve tap once
 # per job that names it (resolve, build, deploy) until prod is enabled and that is reviewed. The jobs run only on this repo's
@@ -57,9 +69,19 @@ on:
         options: [dev, prod]
         required: true
       sha:
-        description: Full 40-hex ecofolk commit, reachable from ecofolk main
+        description: Full 40-hex ecofolk commit, reachable from ecofolk main (required for task=deploy)
         type: string
-        required: true
+        required: false
+      task:
+        description: What to run. deploy is the default and the only one that takes a sha.
+        type: choice
+        options: [deploy, invite-count, invite-add]
+        default: deploy
+        required: false
+      tag:
+        description: invite-add only. Who/why label, ^[a-z0-9][a-z0-9-]{0,63}$ (never the address)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -75,7 +97,8 @@ jobs:
   resolve:
     # inputs.env == 'dev': prod is not enabled until the §A split is reviewed with the prod environment (infra#176).
     # Evaluated before `environment:` is resolved, so a prod dispatch is skipped and can never auto-create gcp-prod.
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    # inputs.task == 'deploy': the invite tasks (job `invite` below) never run resolve, build, tools or deploy.
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev' && inputs.task == 'deploy'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: gcp-${{ inputs.env }}
@@ -241,7 +264,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------------
   build:
     needs: resolve
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev' && inputs.task == 'deploy'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: gcp-${{ inputs.env }}
@@ -302,7 +325,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------------
   tools:
     needs: resolve
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev' && inputs.task == 'deploy'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -339,7 +362,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------------
   deploy:
     needs: [resolve, build, tools]
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev' && inputs.task == 'deploy'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: gcp-${{ inputs.env }}
@@ -450,6 +473,15 @@ jobs:
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no sha256 digest for $IMAGE:$SHA"; exit 1; }
           echo "DIGEST=$DIGEST" >> "$GITHUB_ENV"
           echo "image digest: $DIGEST"
+          # What was pushed: a single manifest, or an OCI image index (buildx adds provenance attestations). The smoke
+          # reads this file to accept an index's one linux/amd64 child, which is what Cloud Run reports for it (ecofolk#1417).
+          # Same registry login as the push, so no new IAM. Media types and digests are not secret.
+          MANIFEST_FILE="$RUNNER_TEMP/pushed-manifest.json"
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" > "$MANIFEST_FILE" \
+            || { echo "::error::could not read the manifest of $IMAGE@$DIGEST"; exit 1; }
+          echo "MANIFEST_FILE=$MANIFEST_FILE" >> "$GITHUB_ENV"
+          echo "pushed media type: $(jq -r '.mediaType // "none"' "$MANIFEST_FILE")"
+          jq -r '(.manifests // [])[] | "child \(.digest) \(.platform.os // "none")/\(.platform.architecture // "none")"' "$MANIFEST_FILE"
 
       # config check, then schema, both on the pushed digest, BEFORE the API deploy (ecofolk#1419, #1169).
       - name: Check config, then migrate (the deploy is refused unless both succeed)
@@ -509,7 +541,30 @@ jobs:
           [ "$READY" = "$REVISION" ] || fail "revision $REVISION is not the latest Ready revision"
           [ "$(printf '%s' "$TRAFFIC" | tr -s '[:space:]' ' ' | sed 's/ $//')" = "$REVISION 100" ] || fail "revision $REVISION does not hold 100% of traffic"
           REV_DIGEST="$(gcloud run revisions describe "$REVISION" --region "$REGION" --project "$PROJECT" --format='value(status.imageDigest)')"
-          case "$REV_DIGEST" in *"$DIGEST") ;; *) fail "revision runs a different image digest than the one pushed (got: '$REV_DIGEST', want suffix: '$DIGEST')" ;; esac
+          # digest-check:begin
+          # The revision must run exactly what this run pushed: the pushed digest itself, or, when that is an image
+          # index, its ONE linux/amd64 child (what Cloud Run reports for an index). Attestation children (unknown/unknown)
+          # are never candidates. Not loosened to "any well-formed digest".
+          digest_ok() { # <revision digest> <pushed digest> <pushed manifest json file>; sets WHY
+            local rev="$1" want="$2" f="$3" kids n
+            case "$rev" in *"$want") WHY="matches the pushed digest"; return 0 ;; esac
+            if jq -e '.manifests | type == "array"' "$f" >/dev/null 2>&1; then
+              kids="$(jq -r '.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest' "$f")"
+              n="$(printf '%s' "$kids" | grep -c . || true)"
+              if [ "$n" = 1 ]; then
+                case "$rev" in *"$kids") WHY="matches the pushed index's linux/amd64 child"; return 0 ;; esac
+                WHY="the pushed digest is an image index and the revision digest is not its linux/amd64 child (expected '$kids')"
+                return 1
+              fi
+              WHY="the pushed digest is an image index with $n linux/amd64 children (expected exactly 1)"
+              return 1
+            fi
+            WHY="the pushed digest is a single manifest and the revision digest is not it"
+            return 1
+          }
+          # digest-check:end
+          digest_ok "$REV_DIGEST" "$DIGEST" "$MANIFEST_FILE" || fail "revision runs a different image than the one pushed: $WHY (got: '$REV_DIGEST', want: '$DIGEST')"
+          echo "image check: $WHY"
           URL="$(d 'value(status.url)')"
           HEALTH="$(curl -fsS --max-time 20 "$URL/health")" || fail "/health did not answer"
           printf '%s' "$HEALTH" | grep -q '"status" *: *"ok"' || fail "/health is not ok"
@@ -518,3 +573,152 @@ jobs:
           curl -fsS --max-time 20 "$URL/version" | grep -q "\"sha\" *: *\"$SHA\"" || fail "/version does not report $SHA"
           curl -fsS --max-time 20 "https://$SITE.web.app/" | grep -q 'id="root"' || fail "web site $SITE does not serve its root"
           echo "deployed. env=$ENV_NAME revision=$REVISION image=$DIGEST sha=$SHA (previous: ${PREV_REVISION:-none})"
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # invite tasks (ecofolk#1500, Architect c7466062925): task=invite-count | invite-add. Runs the migrate job's image with
+  # a command override, so the ecofolk-owned invite CLI (packages/db/dist/cli/invite.js) does the work. id-token, NO npm,
+  # NO ecofolk checkout. dev only, on main. The address is the environment secret INVITE_ADDRESS (gcp-dev), reaching a
+  # step only through env:, masked, shape-checked and never echoed; run logs here are public.
+  # ---------------------------------------------------------------------------------------------------------------
+  # An `if:` cannot print a message, and a prod dispatch must never name the gcp-prod environment (it would ask for
+  # an approval tap, or create it). So the refusal is its own job, with no environment, no id-token and no secret.
+  invite-refused:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.task != 'deploy' && inputs.env != 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      - name: Refuse
+        run: |
+          echo "::error::REFUSED: invite tasks run on dev only"
+          exit 1
+
+  # Two jobs, not one: the main-ref guard (scripts/check-workflow-permissions.py) allows no `!=`, `||` or call in a
+  # privileged job's `if:`, so each task is its own `== '<task>'`. It also means the count job never has the address.
+  invite-add:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev' && inputs.task == 'invite-add'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: gcp-${{ inputs.env }}
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      ENV_NAME: ${{ inputs.env }}
+      TASK: ${{ inputs.task }}
+      TAG: ${{ inputs.tag }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      MIGRATE_JOB: ${{ vars.MIGRATE_JOB || 'ecofolk-migrate' }}
+    steps:
+      # Everything is refused here, before auth, so a malformed request never touches GCP.
+      - name: Validate (before any credential)
+        env:
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+          ADDR: ${{ secrets.INVITE_ADDRESS }}
+        run: |
+          die() { echo "::error::REFUSED: $*"; exit 1; }
+          [ "$ENV_NAME" = dev ] || die "invite tasks run on dev only"
+          [ "$TASK" = invite-add ] || die "task must be invite-add"
+          tag_re='^[a-z0-9][a-z0-9-]{0,63}$'
+          [[ "$TAG" =~ $tag_re ]] || die "tag must match $tag_re"
+          missing=""
+          for v in PROJECT REGION GCP_WIF_PROVIDER GCP_DEPLOY_SA; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          [ -z "$missing" ] || die "setting(s) not set for $ENV_NAME:$missing"
+          [ -n "$ADDR" ] || die "address secret missing or malformed"
+          echo "::add-mask::$ADDR"
+          addr_re='^[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'
+          [[ "$ADDR" =~ $addr_re ]] || die "address secret missing or malformed"
+          echo "ok: $TASK on $ENV_NAME"
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      # The EXISTING migrate job, with a command override. Never `jobs update` and never a --set-*, --update-* or
+      # --service-account flag: the job's image, env, secrets and identity stay as Terraform and the deploy left them.
+      # In-image path: the runtime stage's WORKDIR is /app/packages/api (ecofolk Dockerfile), so the path is ABSOLUTE,
+      # the same form as the migrate job's own arg (/app/packages/db/dist/cli/migrate.js).
+      # Prints the execution name and the outcome only. It reads no log: the CLI's line carries the masked address, and
+      # these logs are public. gcloud's own stderr is never printed.
+      - name: Run the invite CLI
+        env:
+          ADDR: ${{ secrets.INVITE_ADDRESS }}
+        run: |
+          ARGS="/app/packages/db/dist/cli/invite.js,add,$ADDR,--by,$TAG"
+          err="$RUNNER_TEMP/execute.err"
+          rc=0
+          EXEC="$(gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --project "$PROJECT" --wait --quiet \
+            --command=node "--args=$ARGS" --format='value(metadata.name)' 2>"$err")" || rc=$?
+          if [ "$rc" != 0 ]; then
+            NAME="$(grep -oE "$MIGRATE_JOB-[a-z0-9]+" "$err" | head -n1 || true)"
+            echo "::error::$TASK failed (gcloud exit $rc). execution: ${NAME:-unknown}. Read it in the Cloud Run console."
+            exit 1
+          fi
+          echo "$TASK: execution $EXEC succeeded"
+
+  # invite-count: no address anywhere in this job. It may print the CLI's one `total N used N unused N` line.
+  invite-count:
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev' && inputs.task == 'invite-count'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: gcp-${{ inputs.env }}
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      ENV_NAME: ${{ inputs.env }}
+      TASK: ${{ inputs.task }}
+      TAG: ${{ inputs.tag }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      MIGRATE_JOB: ${{ vars.MIGRATE_JOB || 'ecofolk-migrate' }}
+    steps:
+      - name: Validate (before any credential)
+        env:
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+        run: |
+          die() { echo "::error::REFUSED: $*"; exit 1; }
+          [ "$ENV_NAME" = dev ] || die "invite tasks run on dev only"
+          [ "$TASK" = invite-count ] || die "task must be invite-count"
+          tag_re='^[a-z0-9][a-z0-9-]{0,63}$'
+          [ -z "$TAG" ] || [[ "$TAG" =~ $tag_re ]] || die "tag must match $tag_re"
+          missing=""
+          for v in PROJECT REGION GCP_WIF_PROVIDER GCP_DEPLOY_SA; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          [ -z "$missing" ] || die "setting(s) not set for $ENV_NAME:$missing"
+          echo "ok: $TASK on $ENV_NAME"
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Run the invite CLI
+        run: |
+          err="$RUNNER_TEMP/execute.err"
+          rc=0
+          EXEC="$(gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --project "$PROJECT" --wait --quiet \
+            --command=node "--args=/app/packages/db/dist/cli/invite.js,count" --format='value(metadata.name)' 2>"$err")" || rc=$?
+          if [ "$rc" != 0 ]; then
+            NAME="$(grep -oE "$MIGRATE_JOB-[a-z0-9]+" "$err" | head -n1 || true)"
+            echo "::error::$TASK failed (gcloud exit $rc). execution: ${NAME:-unknown}. Read it in the Cloud Run console."
+            exit 1
+          fi
+          echo "$TASK: execution $EXEC succeeded"
+          line=""
+          for _ in 1 2 3 4; do
+            line="$(gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$MIGRATE_JOB\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXEC\"" \
+              --project "$PROJECT" --freshness=1h --limit=100 --format='value(textPayload)' 2>/dev/null \
+              | grep -E '^total [0-9]+ used [0-9]+ unused [0-9]+$' | head -n1 || true)"
+            [ -z "$line" ] || break
+            sleep 10
+          done
+          if [ -n "$line" ]; then echo "$line"; else echo "count line not readable (permission, or not logged yet)"; fi

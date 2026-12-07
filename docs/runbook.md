@@ -978,14 +978,15 @@ nothing.
 
    `<tag>` says who or why: 1 to 200 characters, with **no commas or spaces** (commas split `--args`).
 
-   Output goes to the job log, not the terminal. To read the add's line (this filter has not been run yet; first use
-   confirms it):
+   The count in steps 2 and 3 is the proof of an add. If you also want the add's own log line, read that execution's
+   log by name, putting its name in place of `EXECUTION_NAME`:
 
    ```bash
-   gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND (textPayload:\"added \" OR textPayload:\"already invited \")" --project=ecofolk-dev --freshness=10m --limit=1 --format="value(timestamp,textPayload)"
+   gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND labels.\"run.googleapis.com/execution_name\"=EXECUTION_NAME" --project=ecofolk-dev --freshness=1h --format="value(textPayload)"
    ```
 
-   It reads `added a***@domain` or `already invited a***@domain`; both count as success.
+   It reads `added a***@domain` or `already invited a***@domain`; both count as success. A pasted execution name goes
+   stale fast: check it is the one from this add, not an earlier one.
 
 2. **Check.** Count, then print the latest count line with its timestamp (one paste):
 

@@ -962,28 +962,50 @@ exists, under ecofolk#400's gates.
 
 ## 11. Add a registration invite (ecofolk#1500, ecofolk-infra#213)
 
-Dev only. Run by a **GCP Administrator** (today: Andy, project owner), in the GCP console. Not through GitHub, a SQL
-console or database admin rights. An address never goes in an issue, a PR, a committed file or this runbook.
+Dev only. Run by a **GCP Administrator** (today: Andy, project owner). Not through GitHub, a SQL console or database
+admin rights. An address never goes in an issue, a PR, a committed file or this runbook.
 
-1. Console, dev project: **Cloud Run › Jobs › `ecofolk-migrate` › Execute with overrides**.
-2. Under **Container arguments**, enter these five, one per argument. The job's entrypoint is already `node`; change
-   nothing else.
+**Use Cloud Shell, not the console's override form.** `--args` replaces the job's arguments outright. The console form
+keeps the job's own `migrate.js` argument unless you delete it, and the job then runs a migration, succeeds, and adds
+nothing.
 
+1. **Add.** In Cloud Shell, one command, on one line. Always pass `--project` and `--region`; without `--region`, gcloud
+   stops at a region prompt, and the next paste lands in it.
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/invite.js,add,<address>,--by,<tag>
    ```
-   /app/packages/db/dist/cli/invite.js
-   add
-   <address>
-   --by
-   <tag>
+
+   `<tag>` says who or why: 1 to 200 characters, with **no commas or spaces** (commas split `--args`).
+
+   The count in steps 2 and 3 is the proof of an add. If you also want the add's own log line, read that execution's
+   log by name, putting its name in place of `EXECUTION_NAME`:
+
+   ```bash
+   gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND labels.\"run.googleapis.com/execution_name\"=EXECUTION_NAME" --project=ecofolk-dev --freshness=1h --format="value(textPayload)"
    ```
 
-   `<tag>` says who or why (1 to 200 characters). **Execute**. The execution's log reads `added a***@domain` or
-   `already invited a***@domain`; both succeed.
-3. Check with a second execution, arguments `/app/packages/db/dist/cli/invite.js` and `count`. The log line is
-   `total N used N unused N`.
+   It reads `added a***@domain` or `already invited a***@domain`; both count as success. A pasted execution name goes
+   stale fast: check it is the one from this add, not an earlier one.
 
-The address stays in the execution's override record in the private GCP project (accepted in ecofolk#1496).
+2. **Check.** Count, then print the latest count line with its timestamp (one paste):
 
-**Not yet performed.** On the first use, confirm that the account can execute with overrides and that the console
-offers argument overrides. If either fails, take it back to the Architect.
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/invite.js,count && gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND textPayload:\"total \"" --project=ecofolk-dev --freshness=10m --limit=1 --format="value(timestamp,textPayload)"
+   ```
 
+3. **Read the result.** The line is `total N used N unused N`. Check that its timestamp is from this run; if it is
+   older, the new line is not in the log yet, so repeat the `gcloud logging read` half. **The count, not the execution's
+   success, is the proof:** `unused` must go up by one per new address, so run step 2 before step 1 as well to have the
+   starting number.
+
+**Console fallback** (Cloud Run › Jobs › `ecofolk-migrate` › Execute with overrides): under Container arguments,
+**delete the existing `/app/packages/db/dist/cli/migrate.js` entry first**, then enter
+`/app/packages/db/dist/cli/invite.js`, `add`, `<address>`, `--by`, `<tag>` as five separate arguments. Then do steps 2
+and 3 above.
+
+The address stays in the execution's override record in the private GCP project, and in Cloud Shell's history in the
+Administrator's own home directory. Both are accepted under ecofolk#1496.
+
+**Performed 2026-12-07** (ecofolk#1500 c7499716204): count went from `total 1 used 1 unused 0` to
+`total 2 used 1 unused 1`.

@@ -105,7 +105,10 @@ mutant() { # <name> <sed expression> : the structure check must FAIL on the muta
 }
 mutant echoes_the_address       's|^\(          ARGS="/app/packages/db/dist/cli/invite.js,add,\)|          echo "$ADDR"\n\1|'
 mutant npm_in_invite_count      's|^          err="\$RUNNER_TEMP/execute.err"|          npm ci\n&|'
-mutant service_account_flag     's|--command=node "--args=/app/packages/db/dist/cli/invite.js,count"|--service-account=x@y.z &|'
+mutant service_account_flag     's|"--args=/app/packages/db/dist/cli/invite.js,count"|--service-account=x@y.z &|'
+mutant command_flag_in_add      's|"--args=\$ARGS"|--command=node &|'
+mutant command_flag_in_count    's|"--args=/app/packages/db/dist/cli/invite.js,count"|--command=node &|'
+mutant add_prints_stderr        's|^          ARGS="/app/packages/db/dist/cli/invite.js,add,.*|&\n          cat "$err"|'
 mutant resolve_runs_for_invites 's|inputs.env == '"'"'dev'"'"' \&\& inputs.task == '"'"'deploy'"'"'$|inputs.env == '"'"'dev'"'"'|'
 
 # --- behaviour of invite-add's "Run the invite CLI" step (Architect, c7466476233; his mutant B survived a grep) --------
@@ -140,7 +143,7 @@ run_step "$work/run-add.sh" ok
 if [ "$rc" = 0 ] && [[ "$out" == *'execution ecofolk-migrate-abc12 succeeded'* ]]; then ok run_step_success_prints_the_execution_name; else bad "run_step_success (rc=$rc): $out"; fi
 if leaks "$RUN_ADDR" "$out"; then bad "run_step_success leaked '$LEAKED': $out"; else ok run_step_success_leaks_nothing; fi
 # positive control: the address really was handed to gcloud, so the no-leak result above could have failed
-if [[ "$argv" == *"--args=/app/packages/db/dist/cli/invite.js,add,$RUN_ADDR,--by,a-tag"* && "$argv" == *'--command=node'* ]]; then ok run_step_passes_the_address_to_gcloud; else bad "run_step did not pass the address to gcloud (so the no-leak check proves nothing): $argv"; fi
+if [[ "$argv" == *"--args=/app/packages/db/dist/cli/invite.js,add,$RUN_ADDR,--by,a-tag"* && "$argv" != *--command* ]]; then ok run_step_passes_the_address_to_gcloud; else bad "run_step did not pass the address to gcloud (so the no-leak check proves nothing): $argv"; fi
 if [[ "$argv" == *--set-* || "$argv" == *--update-* || "$argv" == *--service-account* ]]; then bad "run_step passed a forbidden flag: $argv"; else ok run_step_passes_no_set_update_or_service_account_flag; fi
 run_step "$work/run-add.sh" fail
 if [ "$rc" = 1 ] && [[ "$out" == *'ecofolk-migrate-xyz99'* ]]; then ok run_step_failure_names_the_execution; else bad "run_step_failure (rc=$rc): $out"; fi
@@ -161,6 +164,15 @@ step_mutant args_on_success      'echo "$TASK: execution $EXEC succeeded"' 'echo
 step_mutant args_on_failure      'exit 1' 'echo "$ARGS"; exit 1'
 step_mutant stderr_on_failure    'exit 1' 'cat "$err"; exit 1'
 step_mutant xtrace               'ARGS=' $'set -x\nARGS='
+
+# --- invite-count's "Run the invite CLI" step: a failure prints gcloud's stderr, then the error (c7487721645) --------
+step invite-count 'Run the invite CLI' > "$work/run-count.sh" || { echo "no invite-count Run step"; exit 1; }
+run_step "$work/run-count.sh" fail
+if [ "$rc" = 1 ] && [[ "$out" == *'ERROR: (gcloud.run.jobs.execute)'*'::error::'* ]]; then ok count_failure_prints_stderr_before_the_error; else bad "count_failure_prints_stderr (rc=$rc): $out"; fi
+if [[ "$argv" == *'--args=/app/packages/db/dist/cli/invite.js,count'* && "$argv" != *--command* ]]; then ok count_passes_args_and_no_command; else bad "count argv: $argv"; fi
+quiet="$(subst "$work/run-count.sh" 'cat "$err"' ':' run-count-quiet.sh)"
+run_step "$quiet" fail
+if cmp -s "$quiet" "$work/run-count.sh" || [[ "$out" == *'ERROR: (gcloud.run.jobs.execute)'* ]]; then bad "mutant count_swallows_stderr was NOT caught"; else ok mutant_caught_count_swallows_stderr; fi
 
 # --- the smoke's image check (ecofolk#1417): its block is read out of the Smoke step -------------------------------
 step deploy 'Smoke' | sed -n '/# digest-check:begin/,/# digest-check:end/p' > "$work/digest.sh"

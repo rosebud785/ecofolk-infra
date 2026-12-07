@@ -643,8 +643,8 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
 
-      # The EXISTING migrate job, with a command override. Never `jobs update` and never a --set-*, --update-* or
-      # --service-account flag: the job's image, env, secrets and identity stay as Terraform and the deploy left them.
+      # The EXISTING migrate job, with an args override (Terraform already sets its entrypoint to node).
+      # Never `jobs update` and never a --set-*, --update-* or --service-account flag: the job's image, env, secrets and identity stay as Terraform and the deploy left them.
       # In-image path: the runtime stage's WORKDIR is /app/packages/api (ecofolk Dockerfile), so the path is ABSOLUTE,
       # the same form as the migrate job's own arg (/app/packages/db/dist/cli/migrate.js).
       # Prints the execution name and the outcome only. It reads no log: the CLI's line carries the masked address, and
@@ -657,7 +657,7 @@ jobs:
           err="$RUNNER_TEMP/execute.err"
           rc=0
           EXEC="$(gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --project "$PROJECT" --wait --quiet \
-            --command=node "--args=$ARGS" --format='value(metadata.name)' 2>"$err")" || rc=$?
+            "--args=$ARGS" --format='value(metadata.name)' 2>"$err")" || rc=$?
           if [ "$rc" != 0 ]; then
             NAME="$(grep -oE "$MIGRATE_JOB-[a-z0-9]+" "$err" | head -n1 || true)"
             echo "::error::$TASK failed (gcloud exit $rc). execution: ${NAME:-unknown}. Read it in the Cloud Run console."
@@ -709,9 +709,11 @@ jobs:
           err="$RUNNER_TEMP/execute.err"
           rc=0
           EXEC="$(gcloud run jobs execute "$MIGRATE_JOB" --region "$REGION" --project "$PROJECT" --wait --quiet \
-            --command=node "--args=/app/packages/db/dist/cli/invite.js,count" --format='value(metadata.name)' 2>"$err")" || rc=$?
+            "--args=/app/packages/db/dist/cli/invite.js,count" --format='value(metadata.name)' 2>"$err")" || rc=$?
           if [ "$rc" != 0 ]; then
             NAME="$(grep -oE "$MIGRATE_JOB-[a-z0-9]+" "$err" | head -n1 || true)"
+            # This job has no address anywhere, so gcloud's stderr is safe to print here. invite-add never does.
+            cat "$err"
             echo "::error::$TASK failed (gcloud exit $rc). execution: ${NAME:-unknown}. Read it in the Cloud Run console."
             exit 1
           fi

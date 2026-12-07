@@ -27,6 +27,7 @@ def step_run(doc, job, prefix):
 INVITE_JOBS = ("invite-add", "invite-count")
 DEPLOY_JOBS = ("resolve", "build", "tools", "deploy")
 ADDR_USE = re.compile(r"\b(echo|printf)\b[^\n]*(\bADDR\b|INVITE_ADDRESS)")
+ERR_PRINT = re.compile(r"\b(cat|echo|printf)\b[^\n]*(\$\{?err\b|execute\.err)")
 FORBIDDEN_FLAGS = re.compile(r"--set-|--update-|--service-account|\bjobs update\b|\bservices? update\b")
 
 
@@ -60,6 +61,8 @@ def check(doc):
             # the one allowed mention: the runner command that masks the address, on its own line
             if ADDR_USE.search(re.sub(r'(?m)^\s*echo "::add-mask::\$ADDR"\s*$', "", run)):
                 bad.append(f"job {j}: a run block echoes or prints the address")
+            if "--command" in run:
+                bad.append(f"job {j}: `jobs execute` takes no --command flag")
             if FORBIDDEN_FLAGS.search(run):
                 bad.append(f"job {j}: a run block passes a --set-*/--update-*/--service-account flag or updates a job")
             if re.search(r"\bset -[a-z]*x", run):
@@ -68,6 +71,8 @@ def check(doc):
         add_runs = "\n".join(s.get("run", "") for s in jobs["invite-add"]["steps"])
         if "logging read" in add_runs:
             bad.append("job invite-add must not read the CLI's log (it carries the masked address)")
+        if ERR_PRINT.search(add_runs):
+            bad.append("job invite-add must not print gcloud's stderr (it can echo the address)")
     count_text = yaml.safe_dump(jobs["invite-count"])
     if "INVITE_ADDRESS" in count_text:
         bad.append("job invite-count must not reference INVITE_ADDRESS")

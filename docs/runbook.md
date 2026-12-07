@@ -957,3 +957,33 @@ ref other than `main` asking for `tf-plan`; `infra-plan.yml` on `main` asking fo
 the permission: add the narrowest read role that covers it, name it on #162, and re-run. Do not grant anything that
 can write, and do not grant `secretAccessor`. Prod is the same mechanism with its own plan SA once `environments/prod`
 exists, under ecofolk#400's gates.
+
+---
+
+## 11. Add a registration invite (ecofolk#1500, ecofolk-infra#213)
+
+Dev only. Run by a **GCP Administrator** (today: Andy, project owner), in the GCP console. Not through GitHub, a SQL
+console or database admin rights. An address never goes in an issue, a PR, a committed file or this runbook.
+
+1. Console, dev project: **Cloud Run › Jobs › `ecofolk-migrate` › Execute with overrides**.
+2. Under **Container arguments**, enter these five, one per argument. The job's entrypoint is already `node`; change
+   nothing else.
+
+   ```
+   /app/packages/db/dist/cli/invite.js
+   add
+   <address>
+   --by
+   <tag>
+   ```
+
+   `<tag>` says who or why (1 to 200 characters). **Execute**. The execution's log reads `added a***@domain` or
+   `already invited a***@domain`; both succeed.
+3. Check with a second execution, arguments `/app/packages/db/dist/cli/invite.js` and `count`. The log line is
+   `total N used N unused N`.
+
+The address stays in the execution's override record in the private GCP project (accepted in ecofolk#1496).
+
+**Not yet performed.** On the first use, confirm that the account can execute with overrides and that the console
+offers argument overrides. If either fails, take it back to the Architect.
+

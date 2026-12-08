@@ -23,8 +23,8 @@ run "schedule_and_time_zone" {
   }
 
   assert {
-    condition     = google_cloud_scheduler_job.sync.schedule == "15 7 * * *"
-    error_message = "the sync-health job must run 15 7 * * * (07:15 CT, the app registry cadence, after the other syncs; ecofolk-infra#156)"
+    condition     = google_cloud_scheduler_job.sync.schedule == "15 7,19 * * *"
+    error_message = "the sync-health job must run 15 7,19 * * * (07:15 and 19:15 CT; ecofolk-infra#156, #191)"
   }
 
   assert {
@@ -38,7 +38,7 @@ run "schedule_and_time_zone" {
   }
 
   assert {
-    condition     = output.scheduler_jobs == [{ name = "sync-health", schedule = "15 7 * * *", time_zone = "America/Chicago" }]
+    condition     = output.scheduler_jobs == [{ name = "sync-health", schedule = "15 7,19 * * *", time_zone = "America/Chicago" }]
     error_message = "scheduler_jobs must list exactly this job, for environments/dev's stop-window test (#99)"
   }
 }
@@ -61,8 +61,18 @@ run "no_run_hour_in_22_to_04" {
   }
 
   assert {
-    condition     = toset(output.hours) == toset([7])
-    error_message = "sync-health must fire at 07 CT, got ${jsonencode(output.hours)}"
+    condition     = toset(output.hours) == toset([7, 19])
+    error_message = "sync-health must fire at 07 and 19 CT, got ${jsonencode(output.hours)}"
+  }
+
+  # ecofolk-infra#191: the longest gap between two runs, overnight included, stays well under the 19 h absence
+  # duration of modules/monitoring's ran-line condition. One run a day (a 24 h gap) fails this.
+  assert {
+    condition = max([
+      for i, h in sort(formatlist("%02d", output.hours)) :
+      (tonumber(sort(formatlist("%02d", output.hours))[(i + 1) % length(output.hours)]) - tonumber(h) + 23) % 24 + 1
+    ]...) <= 12
+    error_message = "sync-health runs must be at most 12 h apart, or its absence alert races the next run (#191), got hours ${jsonencode(output.hours)}"
   }
 
   assert {

@@ -17,13 +17,13 @@
 # Same keyless ADC as dev: no credentials argument on the provider, no key file anywhere. `region` is
 # deliberately never set on the provider: module.project's pinned default (ef#391) is the single source.
 
-# TODO(go-live): no prod state bucket exists yet. Uncomment once it does, and supply the bucket at init
-# time like dev (`terraform init -backend-config="bucket=<bucket>"`); `init -backend=false` never needs it.
-# terraform {
-#   backend "gcs" {
-#     prefix = "prod"
-#   }
-# }
+# Prod state (ecofolk-infra#219 P5): the bucket is supplied at init, as for dev, and never committed
+# (`terraform init -backend-config="bucket=<bucket>"`); `init -backend=false` never needs it.
+terraform {
+  backend "gcs" {
+    prefix = "prod"
+  }
+}
 
 provider "google" {
   project = local.project_id
@@ -122,6 +122,13 @@ module "cloudrun_api" {
   subnetwork      = module.network.subnet_id
   env_vars        = local.postgres_tls_env
 
+  # ecofolk-infra#179: NOAA_CDO_TOKEN by reference at "latest" (the app registers sync-noaa-weather only when it is
+  # set). BEFORE the first prod apply that carries this: the prod secret needs an enabled version (ecofolk#936) and
+  # the runtime SA secretAccessor on it (ecofolk#890), or the revision fails readiness (docs/go-live-checklist.md P18).
+  secret_env = {
+    NOAA_CDO_TOKEN = module.secrets.secret_ids["NOAA_CDO_TOKEN"]
+  }
+
   depends_on = [module.project, module.network]
 }
 
@@ -170,6 +177,30 @@ module "migrate_job" {
   depends_on = [module.project, module.network, module.cloudsql]
 }
 
+# The invite job (ecofolk#1505, Architect spec ecofolk#1416 c7499828541 row B1): batch invites, run by the operator
+# with "Execute with overrides" setting ADDRESSES and TAG. Those two are never set here, so no list is ever stored.
+# It runs as the migrate SA with the migrate job's plain env, and sets no ingest password, so no secret. The deploy
+# workflow owns its image (row B2); until then it holds the placeholder.
+#
+# LOCAL FOLLOW-UP (row C), after this is applied and before row B2 merges: roles/run.developer for ecofolk-deploy
+# on THIS JOB ONLY. IAM is not managed in this public repo.
+module "invite_job" {
+  source          = "../../modules/migrate_job"
+  project_id      = local.project_id
+  env             = "prod"
+  region          = module.project.region
+  name            = "ecofolk-invite"
+  args            = ["/app/packages/db/dist/cli/invite-job.js"]
+  service_account = var.migrate_service_account_email
+  network         = module.network.network_id
+  subnetwork      = module.network.subnet_id
+  timeout_seconds = 300
+  env_vars        = module.migrate_job.env_vars
+  secret_env      = {}
+
+  depends_on = [module.project, module.network, module.cloudsql]
+}
+
 # Idle-sit sweep (#17, ecofolk#460; prod wiring #143): one Cloud Scheduler job POSTs
 # {api}/internal/sweep-idle-sits with a Google-signed OIDC ID token for the invoker SA. Prod passes dev's
 # 0 5-21/2 * * * (America/Chicago), not the module default 0 */2 * * *, which runs inside the #99 window
@@ -190,7 +221,7 @@ module "idle_sit_sweep" {
 }
 
 # sync-usgs-water (#98; prod wiring #143): one Cloud Scheduler job POSTs {api}/internal/sync-usgs-water at the
-# module's fixed 0 5,11,17 * * * America/Chicago, outside the #99 window. Same OIDC pattern and the SAME invoker
+# module's fixed 0 5 * * * America/Chicago, outside the #99 window. Same OIDC pattern and the SAME invoker
 # SA as the sweep above; no new SA, binding or actAs here.
 module "sync_usgs_water" {
   source           = "../../modules/sync_usgs_water"
@@ -205,9 +236,8 @@ module "sync_usgs_water" {
 
 # sync-inaturalist (30 5 * * *) and sync-soils (0 6 2 * *), the registry cadences verbatim, America/Chicago, outside the
 # #99 window (ecofolk-infra#174, ecofolk#1220). Same OIDC pattern and SAME invoker SA; no new SA, binding or actAs here.
-# sync-noaa-weather is NOT wired in prod: the prod API maps no NOAA_CDO_TOKEN (cloudrun_api has no secret_env here), and
-# the app registers that job only when the token is set, so a job would hit an unregistered route every month. Wire it
-# (modules/sync_noaa_weather, 0 6 1 * *) in the same PR that maps the token on the prod API.
+# sync-noaa-weather is below. The app registers that route only when NOAA_CDO_TOKEN is set, so the job and the
+# mapping on module.cloudrun_api stay together (ecofolk-infra#179; tests/prod.tftest.hcl).
 module "sync_inaturalist" {
   source           = "../../modules/sync_inaturalist"
   project_id       = local.project_id
@@ -230,8 +260,20 @@ module "sync_soils" {
   depends_on = [module.project]
 }
 
+# sync-noaa-weather (ecofolk-infra#174, #179): the registry cadence, 0 6 1 * * America/Chicago, as in dev.
+module "sync_noaa_weather" {
+  source           = "../../modules/sync_noaa_weather"
+  project_id       = local.project_id
+  env              = "prod"
+  region           = module.project.region
+  api_url          = local.api_base_url
+  invoker_sa_email = var.sweep_invoker_service_account_email
+
+  depends_on = [module.project]
+}
+
 # sync-health (ecofolk-infra#156, ecofolk#1349): one Cloud Scheduler job POSTs {api}/internal/sync-health daily at
-# 07:15 America/Chicago (the app's registry cadence, after the other syncs), outside the #99 window. Same OIDC pattern and SAME invoker SA as the jobs above; no new SA,
+# 07:15 America/Chicago (the app's registry cadence, after the other syncs) and 19:15 (#191), outside the #99 window. Same OIDC pattern and SAME invoker SA as the jobs above; no new SA,
 # binding or actAs here. The alert on its `sync_health_failed` lines is in module.monitoring.
 module "sync_health" {
   source           = "../../modules/sync_health"
@@ -340,6 +382,7 @@ output "scheduler_jobs" {
     module.sync_usgs_water.scheduler_jobs,
     module.sync_inaturalist.scheduler_jobs,
     module.sync_soils.scheduler_jobs,
+    module.sync_noaa_weather.scheduler_jobs,
     module.sync_health.scheduler_jobs,
   )
   description = "Every Cloud Scheduler job in the prod composition: name, schedule and time_zone (#99)."
@@ -355,10 +398,12 @@ output "resource_names" {
     module.cloudsql.resource_names,
     module.cloudrun_api.resource_names,
     module.migrate_job.resource_names,
+    module.invite_job.resource_names,
     module.idle_sit_sweep.resource_names,
     module.sync_usgs_water.resource_names,
     module.sync_inaturalist.resource_names,
     module.sync_soils.resource_names,
+    module.sync_noaa_weather.resource_names,
     module.sync_health.resource_names,
     module.secrets.resource_names,
     module.auth.resource_names,

@@ -707,11 +707,15 @@ from the lockfile in `tools/firebase/`, `npm ci --ignore-scripts`; no id-token, 
 and the tools archive (pinned by a sha256 job output) pass between jobs as artifacts; the image is built in deploy because
 an image artifact would publish private source from a public repo.
 
-Dev runs on its own. **`env=prod` is not enabled yet**: step 1 refuses it and the `resolve` job's
-`if: inputs.env == 'dev'` skips the run before any `environment:` reference, so a prod dispatch
-cannot auto-create `gcp-prod`. The §A job split is done (#177); before enabling prod, note that each of the three jobs
-names the environment, so prod would ask for the approve tap three times (resolve, build, deploy; `tools` names none). When prod is enabled it waits for Andy's Approve on the `gcp-prod` Environment. Rollback is a re-run with an
-older main sha; the run prints the previous serving revision and the one-line traffic rollback.
+Dev runs on its own. `env=prod` waits for Andy's Approve on the `gcp-prod` Environment, **three times** per run
+(resolve, build and deploy each name it; `tools` names none). Rollback is a re-run with an older main sha; the run
+prints the previous serving revision and the one-line traffic rollback.
+
+**Before the first prod run**, all of these, or step 1 or `resolve` refuses:
+
+- prod applied, and the identity paste below run for `ecofolk-prod`;
+- the `gcp-prod` variables and secret set, including `HOSTING_SITE` (prod's Firebase Hosting site, not dev's);
+- `scripts/deploy/env/prod.env` merged in ecofolk, with `VITE_FIREBASE_PROJECT_ID` equal to `GCP_PROJECT_ID`.
 
 **What it refuses** (as deploy-dev.sh does): a sha not reachable from ecofolk main; not exactly one merged PR; any
 required check that is not SUCCESS on the merged head (SKIPPED refuses); a missing `VITE_*` value or a `demo-*`
@@ -719,7 +723,7 @@ project id; a failed check-config or migrate job (the API is then not deployed).
 service-account flags to Cloud Run. The old "listening in the startup log" smoke check is dropped (dev logs at warn);
 `/health` (migrations checked, none pending), `/version == sha` and the web root replace it.
 
-**Per environment (`gcp-dev`, later `gcp-prod`)**
+**Per environment (`gcp-dev`, `gcp-prod`)**
 
 | Kind | Name | Value |
 |---|---|---|
@@ -727,6 +731,7 @@ service-account flags to Cloud Run. The old "listening in the startup log" smoke
 | variable | `GCP_WIF_PROVIDER` | the Workload Identity provider resource name |
 | variable | `GCP_DEPLOY_SA` | the `ecofolk-deploy` SA email |
 | variable (optional) | `AR_REPO`, `API_SERVICE`, `MIGRATE_JOB`, `CHECK_CONFIG_JOB` | defaults `ecofolk`, `ecofolk-api`, `ecofolk-migrate`, `ecofolk-check-config` |
+| variable (prod) | `HOSTING_SITE` | prod's Hosting site id; unset on dev, which uses `firebase.json`'s |
 | secret | `ECOFOLK_READ_TOKEN` | fine-grained token on `rosebud785/ecofolk` only: Contents, Pull requests, Metadata, Administration (read only) |
 
 **These are per-environment ONLY, never repository-level** variables or secrets: a repo-level value would be visible to
@@ -957,3 +962,104 @@ ref other than `main` asking for `tf-plan`; `infra-plan.yml` on `main` asking fo
 the permission: add the narrowest read role that covers it, name it on #162, and re-run. Do not grant anything that
 can write, and do not grant `secretAccessor`. Prod is the same mechanism with its own plan SA once `environments/prod`
 exists, under ecofolk#400's gates.
+
+---
+
+## 11. Add a registration invite (ecofolk#1500, ecofolk-infra#213)
+
+**If you got "EcoFolk: someone new tried to join"** (ecofolk-infra#225): open Identity Platform › Users and search for
+the uid in the email to see the address. To let them in, add it with the steps below; to refuse, do nothing. One email
+arrives per person. Several people within 5 minutes may arrive as one email, so also check the newest users.
+
+Dev only. Run by a **GCP Administrator** (today: Andy, project owner). Not through GitHub, a SQL console or database
+admin rights. An address never goes in an issue, a PR, a committed file or this runbook.
+
+**Use Cloud Shell, not the console's override form.** `--args` replaces the job's arguments outright. The console form
+keeps the job's own `migrate.js` argument unless you delete it, and the job then runs a migration, succeeds, and adds
+nothing.
+
+1. **Add.** In Cloud Shell, one command, on one line. Always pass `--project` and `--region`; without `--region`, gcloud
+   stops at a region prompt, and the next paste lands in it.
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/invite.js,add,<address>,--by,<tag>
+   ```
+
+   `<tag>` says who or why: 1 to 200 characters, with **no commas or spaces** (commas split `--args`).
+
+   The count in steps 2 and 3 is the proof of an add. If you also want the add's own log line, read that execution's
+   log by name, putting its name in place of `EXECUTION_NAME`:
+
+   ```bash
+   gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND labels.\"run.googleapis.com/execution_name\"=EXECUTION_NAME" --project=ecofolk-dev --freshness=1h --format="value(textPayload)"
+   ```
+
+   It reads `added a***@domain` or `already invited a***@domain`; both count as success. A pasted execution name goes
+   stale fast: check it is the one from this add, not an earlier one.
+
+2. **Check.** Count, then print the latest count line with its timestamp (one paste):
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/invite.js,count && gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND textPayload:\"total \"" --project=ecofolk-dev --freshness=10m --limit=1 --format="value(timestamp,textPayload)"
+   ```
+
+3. **Read the result.** The line is `total N used N unused N`. Check that its timestamp is from this run; if it is
+   older, the new line is not in the log yet, so repeat the `gcloud logging read` half. **The count, not the execution's
+   success, is the proof:** `unused` must go up by one per new address, so run step 2 before step 1 as well to have the
+   starting number.
+
+**Console fallback** (Cloud Run › Jobs › `ecofolk-migrate` › Execute with overrides): under Container arguments,
+**delete the existing `/app/packages/db/dist/cli/migrate.js` entry first**, then enter
+`/app/packages/db/dist/cli/invite.js`, `add`, `<address>`, `--by`, `<tag>` as five separate arguments. Then do steps 2
+and 3 above.
+
+The address stays in the execution's override record in the private GCP project, and in Cloud Shell's history in the
+Administrator's own home directory. Both are accepted under ecofolk#1496.
+
+**Performed 2026-12-07** (ecofolk#1500 c7499716204): count went from `total 1 used 1 unused 0` to
+`total 2 used 1 unused 1`.
+
+### 11.1 Grant or revoke moderator (ecofolk#1547)
+
+Dev only; use on prod needs Andy's ruling first. Needs the image with this command deployed to dev (the Deployer
+confirms). Users are named by Human number; no address or name is entered or printed. Run in Cloud Shell, each command
+on one line, in this order, with the number in place of `<N>`.
+
+1. **List**, and confirm each number you are about to change is the expected account.
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,list
+   ```
+
+2. **Grant and/or revoke.** Run only what you need. For a hand-over, **grant first, then revoke**, so there is a
+   moderator whatever the revoke says. There is no database pre-read: a refused revoke writes nothing.
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,grant,moderator,--human,<N>
+   ```
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,moderator,--human,<N>
+   ```
+
+3. **List** again (step 1's command).
+
+Each result is in that execution's log (put its name in place of `EXECUTION_NAME`):
+
+```bash
+gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND labels.\"run.googleapis.com/execution_name\"=EXECUTION_NAME" --project=ecofolk-dev --freshness=1h --format="value(textPayload)"
+```
+
+A change reads `Human<N>: moderator granted` or `Human<N>: moderator revoked`; `already moderator` and
+`not a moderator` mean nothing changed. Revoke refuses a user whose moderator comes from the legacy role or flag
+(`... comes from its legacy role; not changed`, exit 1), and `no such human: Human<N>` means the number is wrong.
+
+**If a revoke is refused,** that user is still a moderator (`list` cannot predict this). Tell the Architect. Per the
+ruling on ecofolk#1547 (c7530809964):
+
+- **Legacy flag** (`is_moderator`, role not `content_admin`): a `--legacy` option on revoke is built as a follow-up. It
+  does not exist yet.
+- **Role `content_admin`:** no CLI change. Removing it also removes editor and reviewer, so it goes to Andy through the
+  SME.
+
+The current refusal message does not say which of the two it is.

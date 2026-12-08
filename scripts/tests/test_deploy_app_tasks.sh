@@ -24,6 +24,28 @@ rc=0
 out="$(env -i PATH="$PATH" ENV_NAME=dev SHA="$(printf 'a%.0s' $(seq 1 40))" PROJECT=p REGION=r GCP_WIF_PROVIDER=w GCP_DEPLOY_SA=s READ_TOKEN=t bash -e "$work/resolve-validate.sh" 2>&1)" || rc=$?
 if [ "$rc" = 0 ]; then ok deploy_with_a_sha_still_passes; else bad "deploy_with_a_sha_still_passes (rc=$rc): $out"; fi
 
+# --- prod (ecofolk-infra#220): its own hosting site, and a web config for the project being deployed ----------------
+sha40="$(printf 'a%.0s' $(seq 1 40))"
+validate_prod() { env -i PATH="$PATH" ENV_NAME=prod SHA="$sha40" PROJECT=p REGION=r GCP_WIF_PROVIDER=w GCP_DEPLOY_SA=s READ_TOKEN=t HOSTING_SITE="$1" bash -e "$work/resolve-validate.sh" 2>&1; }
+rc=0; out="$(validate_prod '')" || rc=$?
+if [ "$rc" = 1 ] && [[ "$out" == *HOSTING_SITE* ]]; then ok prod_without_a_hosting_site_is_refused; else bad "prod_without_a_hosting_site_is_refused (rc=$rc): $out"; fi
+rc=0; out="$(validate_prod prod-web)" || rc=$?
+if [ "$rc" = 0 ]; then ok prod_with_a_hosting_site_passes_validation; else bad "prod_with_a_hosting_site_passes_validation (rc=$rc): $out"; fi
+
+step resolve 'Resolve the web build config' | sed -n '/# site-check:begin/,/# site-check:end/p' > "$work/site.sh"
+[ -s "$work/site.sh" ] || { echo "no site-check block in the resolve config step"; exit 1; }
+site_case() { # <name> <env> <vite project> <HOSTING_SITE> <want rc> <want text>
+  local r=0 o
+  o="$(env -i PATH="$PATH" ENV_NAME="$2" VITE_FIREBASE_PROJECT_ID="$3" PROJECT=proj-prod HOSTING_SITE="$4" SITE=dev-web envfile=f \
+    bash -ec 'die() { echo "REFUSED: $*"; exit 1; }; source "$1"; echo "site=$SITE"' _ "$work/site.sh" 2>&1)" || r=$?
+  if [ "$r" = "$5" ] && [[ "$o" == *"$6"* ]]; then ok "$1"; else bad "$1 (rc=$r): $o"; fi
+}
+site_case dev_keeps_the_firebase_json_site     dev  anything  ''       0 'site=dev-web'
+site_case prod_uses_its_own_site               prod proj-prod prod-web 0 'site=prod-web'
+site_case prod_with_devs_site_is_refused       prod proj-prod dev-web  1 "dev's"
+site_case prod_with_devs_web_project_is_refused prod proj-dev prod-web 1 'is not GCP_PROJECT_ID'
+site_case a_site_with_a_slash_is_refused       prod proj-prod 'a/b'    1 'plain site id'
+
 # --- the smoke's image check (ecofolk#1417): its block is read out of the Smoke step -------------------------------
 step deploy 'Smoke' | sed -n '/# digest-check:begin/,/# digest-check:end/p' > "$work/digest.sh"
 [ -s "$work/digest.sh" ] || { echo "no digest-check block in the Smoke step"; exit 1; }

@@ -28,6 +28,7 @@ Alerts on the API 5xx rate, DB connections and media write failures, with channe
 | [google_logging_metric.sync_health_ran](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/logging_metric) | resource |
 | [google_monitoring_alert_policy.api_5xx_rate](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
 | [google_monitoring_alert_policy.db_connection_failures](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
+| [google_monitoring_alert_policy.join_request](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
 | [google_monitoring_alert_policy.media_write_failures](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
 | [google_monitoring_alert_policy.sql_export_attempt_failed](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
 | [google_monitoring_alert_policy.sql_export_stale](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
@@ -60,7 +61,7 @@ Alerts on the API 5xx rate, DB connections and media write failures, with channe
 
 | Name | Description |
 |------|-------------|
-| alert_policy_names | Resource names of the six alert policies. |
+| alert_policy_names | Resource names of the seven alert policies. |
 | dashboard_id | Resource id of the EcoFolk dashboard. |
 | log_metric_names | Names of the six log-based metrics (logging.googleapis.com/user/<name>). sql_export_successes counts successful runs of the nightly export job (#109). |
 | resource_names | Every resource name this module sets, as <type>/<name> (#13's dev/qa collision test). |

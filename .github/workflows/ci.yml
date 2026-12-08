@@ -143,6 +143,9 @@ jobs:
       - run: bash scripts/check-workflows.sh
       # ecofolk-infra#207: the deploy gate's own run block against a stub gh (latest attempt decides, fail closed).
       - run: bash scripts/tests/test_deploy_gate.sh
+      # ecofolk#1417: the smoke's image-index check and the sha input check, each run as
+      # committed in deploy-app.yml against known-wrong inputs (no network, no secret).
+      - run: bash scripts/tests/test_deploy_app_tasks.sh
       # ecofolk-infra#162: the PR-time plan's static refusals, its names-only comment and hash, and the apply's
       # refuse-on-diff. Each has known-wrong fixtures; jq is on the runner.
       # hcl2json (HashiCorp hcl/v2, pinned by sha256 in scripts/fetch-hcl2json.sh) runs ONLY in CI (Architect, infra#162):

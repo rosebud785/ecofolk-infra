@@ -1,4 +1,5 @@
-# ecofolk-infra#10: keep the Terraform provider pins and the SHA-pinned GitHub Actions from going stale.
+# ecofolk-infra#10: keep the Terraform provider pins, the SHA-pinned GitHub Actions and the deploy-tool lockfile
+# (#187) from going stale.
 # Dependabot only opens PRs; they run the same PR CI as any other change, and nothing here merges them.
 # Actions stay pinned to a full 40-hex SHA (scripts/check-workflows.sh); Dependabot bumps the SHA and
 # its trailing `# vX.Y.Z` comment together.
@@ -59,6 +60,20 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+    commit-message:
+      prefix: 'ci(deps)'
+    open-pull-requests-limit: 5
+
+  # ecofolk-infra#187: the pinned deploy-tool lockfile (#177, tools/firebase), which the deploy job installs.
+  # Nothing merges these PRs automatically: every bump goes through the normal review.
+  # The deploy job runs the installed binary while holding the deploy identity, so a release must be a week
+  # old before it is proposed: that is the usual window for catching a compromised npm publish.
+  - package-ecosystem: npm
+    directory: /tools/firebase
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: 'ci(deps)'
     open-pull-requests-limit: 5

@@ -962,6 +962,10 @@ exists, under ecofolk#400's gates.
 
 ## 11. Add a registration invite (ecofolk#1500, ecofolk-infra#213)
 
+**If you got "EcoFolk: someone new tried to join"** (ecofolk-infra#225): open Identity Platform › Users and search for
+the uid in the email to see the address. To let them in, add it with the steps below; to refuse, do nothing. One email
+arrives per person. Several people within 5 minutes may arrive as one email, so also check the newest users.
+
 Dev only. Run by a **GCP Administrator** (today: Andy, project owner). Not through GitHub, a SQL console or database
 admin rights. An address never goes in an issue, a PR, a committed file or this runbook.
 

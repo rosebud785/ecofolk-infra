@@ -6,8 +6,9 @@ output "alert_policy_names" {
     sql_export_stale          = google_monitoring_alert_policy.sql_export_stale.name
     sql_export_attempt_failed = google_monitoring_alert_policy.sql_export_attempt_failed.name
     sync_health               = google_monitoring_alert_policy.sync_health.name
+    join_request              = google_monitoring_alert_policy.join_request.name
   }
-  description = "Resource names of the six alert policies."
+  description = "Resource names of the seven alert policies."
 }
 
 output "log_metric_names" {

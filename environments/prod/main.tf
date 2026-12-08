@@ -17,13 +17,13 @@
 # Same keyless ADC as dev: no credentials argument on the provider, no key file anywhere. `region` is
 # deliberately never set on the provider: module.project's pinned default (ef#391) is the single source.
 
-# TODO(go-live): no prod state bucket exists yet. Uncomment once it does, and supply the bucket at init
-# time like dev (`terraform init -backend-config="bucket=<bucket>"`); `init -backend=false` never needs it.
-# terraform {
-#   backend "gcs" {
-#     prefix = "prod"
-#   }
-# }
+# Prod state (ecofolk-infra#219 P5): the bucket is supplied at init, as for dev, and never committed
+# (`terraform init -backend-config="bucket=<bucket>"`); `init -backend=false` never needs it.
+terraform {
+  backend "gcs" {
+    prefix = "prod"
+  }
+}
 
 provider "google" {
   project = local.project_id

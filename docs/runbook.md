@@ -1031,14 +1031,15 @@ on one line, in this order, with the number in place of `<N>`.
    gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,list
    ```
 
-2. **Revoke and/or grant.** Run only the one you need; for a hand-over, revoke first.
-
-   ```bash
-   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,moderator,--human,<N>
-   ```
+2. **Revoke and/or grant.** Run only what you need. For a hand-over, **grant first, then revoke**, so there is a
+   moderator whatever the revoke says. There is no database pre-read: a refused revoke writes nothing.
 
    ```bash
    gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,grant,moderator,--human,<N>
+   ```
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,moderator,--human,<N>
    ```
 
 3. **List** again (step 1's command).
@@ -1051,4 +1052,14 @@ gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ec
 
 A change reads `Human<N>: moderator granted` or `Human<N>: moderator revoked`; `already moderator` and
 `not a moderator` mean nothing changed. Revoke refuses a user whose moderator comes from the legacy role or flag
-(`... comes from its legacy role; not changed`).
+(`... comes from its legacy role; not changed`, exit 1), and `no such human: Human<N>` means the number is wrong.
+
+**If a revoke is refused,** that user is still a moderator (`list` cannot predict this). Tell the Architect. Per the
+ruling on ecofolk#1547 (c7530809964):
+
+- **Legacy flag** (`is_moderator`, role not `content_admin`): a `--legacy` option on revoke is built as a follow-up. It
+  does not exist yet.
+- **Role `content_admin`:** no CLI change. Removing it also removes editor and reviewer, so it goes to Andy through the
+  SME.
+
+The current refusal message does not say which of the two it is.

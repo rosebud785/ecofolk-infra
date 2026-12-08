@@ -856,3 +856,28 @@ run "sync_health_fallback_horizon_of_24_5h_passes" {
     error_message = "the fallback duration must flow through to the policy"
   }
 }
+
+# ecofolk-infra#225: the join-request email.
+run "join_request_alert" {
+  command = plan
+
+  assert {
+    condition     = google_monitoring_alert_policy.join_request.notification_channels == var.notification_channels && google_monitoring_alert_policy.join_request.alert_strategy[0].notification_rate_limit[0].period == "300s"
+    error_message = "the join-request alert must notify the module's channels at most once per 5 minutes"
+  }
+
+  assert {
+    condition     = google_monitoring_alert_policy.join_request.conditions[0].condition_matched_log[0].filter == "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${var.api_service_name}\" AND jsonPayload.event=\"join_request.new\""
+    error_message = "the filter must match only this environment's API and its join_request.new event"
+  }
+
+  assert {
+    condition     = google_monitoring_alert_policy.join_request.conditions[0].condition_matched_log[0].label_extractors == tomap({ uid = "EXTRACT(jsonPayload.uid)", provider = "EXTRACT(jsonPayload.provider)" })
+    error_message = "the alert must extract exactly uid and provider, never anything holding an address"
+  }
+
+  assert {
+    condition     = strcontains(google_monitoring_alert_policy.join_request.documentation[0].content, "$${log.extracted_label.uid}") && strcontains(google_monitoring_alert_policy.join_request.documentation[0].content, "$${log.extracted_label.provider}")
+    error_message = "the email text must carry the two extracted labels as Monitoring variables"
+  }
+}

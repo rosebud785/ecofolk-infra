@@ -707,11 +707,15 @@ from the lockfile in `tools/firebase/`, `npm ci --ignore-scripts`; no id-token, 
 and the tools archive (pinned by a sha256 job output) pass between jobs as artifacts; the image is built in deploy because
 an image artifact would publish private source from a public repo.
 
-Dev runs on its own. **`env=prod` is not enabled yet**: step 1 refuses it and the `resolve` job's
-`if: inputs.env == 'dev'` skips the run before any `environment:` reference, so a prod dispatch
-cannot auto-create `gcp-prod`. The §A job split is done (#177); before enabling prod, note that each of the three jobs
-names the environment, so prod would ask for the approve tap three times (resolve, build, deploy; `tools` names none). When prod is enabled it waits for Andy's Approve on the `gcp-prod` Environment. Rollback is a re-run with an
-older main sha; the run prints the previous serving revision and the one-line traffic rollback.
+Dev runs on its own. `env=prod` waits for Andy's Approve on the `gcp-prod` Environment, **three times** per run
+(resolve, build and deploy each name it; `tools` names none). Rollback is a re-run with an older main sha; the run
+prints the previous serving revision and the one-line traffic rollback.
+
+**Before the first prod run**, all of these, or step 1 or `resolve` refuses:
+
+- prod applied, and the identity paste below run for `ecofolk-prod`;
+- the `gcp-prod` variables and secret set, including `HOSTING_SITE` (prod's Firebase Hosting site, not dev's);
+- `scripts/deploy/env/prod.env` merged in ecofolk, with `VITE_FIREBASE_PROJECT_ID` equal to `GCP_PROJECT_ID`.
 
 **What it refuses** (as deploy-dev.sh does): a sha not reachable from ecofolk main; not exactly one merged PR; any
 required check that is not SUCCESS on the merged head (SKIPPED refuses); a missing `VITE_*` value or a `demo-*`
@@ -719,7 +723,7 @@ project id; a failed check-config or migrate job (the API is then not deployed).
 service-account flags to Cloud Run. The old "listening in the startup log" smoke check is dropped (dev logs at warn);
 `/health` (migrations checked, none pending), `/version == sha` and the web root replace it.
 
-**Per environment (`gcp-dev`, later `gcp-prod`)**
+**Per environment (`gcp-dev`, `gcp-prod`)**
 
 | Kind | Name | Value |
 |---|---|---|
@@ -727,6 +731,7 @@ service-account flags to Cloud Run. The old "listening in the startup log" smoke
 | variable | `GCP_WIF_PROVIDER` | the Workload Identity provider resource name |
 | variable | `GCP_DEPLOY_SA` | the `ecofolk-deploy` SA email |
 | variable (optional) | `AR_REPO`, `API_SERVICE`, `MIGRATE_JOB`, `CHECK_CONFIG_JOB` | defaults `ecofolk`, `ecofolk-api`, `ecofolk-migrate`, `ecofolk-check-config` |
+| variable (prod) | `HOSTING_SITE` | prod's Hosting site id; unset on dev, which uses `firebase.json`'s |
 | secret | `ECOFOLK_READ_TOKEN` | fine-grained token on `rosebud785/ecofolk` only: Contents, Pull requests, Metadata, Administration (read only) |
 
 **These are per-environment ONLY, never repository-level** variables or secrets: a repo-level value would be visible to

@@ -175,3 +175,52 @@ run "both_runtimes_get_verified_postgres_tls" {
     error_message = "prod's API service and migrate job must each get POSTGRES_SSL=verify, every server CA PEM and prod's own certificate name"
   }
 }
+
+# ecofolk#1505 row B1: the ecofolk-invite job.
+run "prod_invite_job_wiring" {
+  command = plan
+
+  assert {
+    condition     = module.invite_job.name == "ecofolk-invite"
+    error_message = "the invite job must be named ecofolk-invite, got ${module.invite_job.name}"
+  }
+
+  assert {
+    condition     = length(module.invite_job.secret_env) == 0
+    error_message = "the invite job must map no secret"
+  }
+
+  assert {
+    condition = (
+      length(module.invite_job.env_vars) > 0 &&
+      toset(keys(module.invite_job.env_vars)) == toset(keys(module.migrate_job.env_vars)) &&
+      !contains(keys(module.invite_job.env_vars), "ADDRESSES") &&
+      !contains(keys(module.invite_job.env_vars), "TAG")
+    )
+    error_message = "the invite job must carry the migrate job's env and neither ADDRESSES nor TAG (those arrive only as execution overrides)"
+  }
+}
+
+# The module has no output for args, so they are read from the call's own text.
+run "prod_invite_job_runs_the_invite_entry" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "invite_job"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*args\\s*=\\s*\\[\"/app/packages/db/dist/cli/invite-job\\.js\"\\]$", output.body)) == 1
+    error_message = "the invite job's args must be exactly the invite-job entry"
+  }
+
+  assert {
+    condition     = length(regexall("migrate\\.js|ADDRESSES|TAG", output.body)) == 0
+    error_message = "the invite job's call must name neither migrate.js, ADDRESSES nor TAG"
+  }
+}

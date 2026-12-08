@@ -25,7 +25,7 @@ name: Deploy app (session-triggered)
 #   gh workflow run deploy-app.yml -f env=dev -f sha=<40-hex ecofolk commit>
 # Environments: gcp-dev (no reviewer) and gcp-prod (required reviewer: Andy, branches: main only). Every job that reads
 # the ECOFOLK_READ_TOKEN or an environment variable names the environment, so a prod run asks for the approve tap once
-# per job that names it (resolve, build, deploy) until prod is enabled and that is reviewed. The jobs run only on this repo's
+# per job that names it (resolve, build, deploy). The jobs run only on this repo's
 # protected main (`if:` below); GCP trusts ONLY this workflow file at refs/heads/main for ecofolk-deploy
 # (attribute.workflow_ref, bootstrap paste #165 section B). That enforcement is on the GCP side, not in this file.
 # Residual (Architect, #185): build holds the read token; the exposure is read of ecofolk, the same class as the
@@ -43,7 +43,7 @@ name: Deploy app (session-triggered)
 # Environment VARIABLES (non-secret, one set per environment; any missing one is a named failure):
 #   GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_DEPLOY_SA (the ecofolk-deploy SA email), GCP_REGION,
 #   AR_REPO (default ecofolk), API_SERVICE (default ecofolk-api), MIGRATE_JOB (default ecofolk-migrate),
-#   CHECK_CONFIG_JOB (default ecofolk-check-config)
+#   CHECK_CONFIG_JOB (default ecofolk-check-config), HOSTING_SITE (required for prod; dev uses firebase.json's)
 # Environment SECRET: ECOFOLK_READ_TOKEN, a fine-grained token on rosebud785/ecofolk only: Contents, Pull requests,
 #   Administration and Actions, all read; Metadata is automatic. Administration is only to READ main's required status
 #   checks; Actions is to read the workflow runs and jobs that satisfied them.
@@ -73,9 +73,9 @@ jobs:
   # resolve: inputs, the test gate, the checkout check, and the two values only the cloud knows. id-token, no npm.
   # ---------------------------------------------------------------------------------------------------------------
   resolve:
-    # inputs.env == 'dev': prod is not enabled until the §A split is reviewed with the prod environment (infra#176).
-    # Evaluated before `environment:` is resolved, so a prod dispatch is skipped and can never auto-create gcp-prod.
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    # prod waits on gcp-prod's required reviewer. Its settings live on that Environment only, so a run against a
+    # recreated, unprotected one would have none and stop at the first step.
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: gcp-${{ inputs.env }}
@@ -97,6 +97,7 @@ jobs:
       PROJECT: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION }}
       SERVICE: ${{ vars.API_SERVICE || 'ecofolk-api' }}
+      HOSTING_SITE: ${{ vars.HOSTING_SITE }}
     steps:
       # 1. inputs and settings: a missing one is a failure naming it, never a skipped step.
       - name: Validate inputs and settings
@@ -107,7 +108,7 @@ jobs:
         run: |
           case "$ENV_NAME" in
             dev) ;;
-            prod) echo "::error::prod deploys are not enabled yet; see infra#176 stamp and infra#177"; exit 1 ;;
+            prod) [ -n "$HOSTING_SITE" ] || { echo "::error::setting(s) not set for prod: HOSTING_SITE"; exit 1; } ;;
             *) echo "::error::env must be dev or prod"; exit 1 ;;
           esac
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be 40 lowercase hex characters"; exit 1; }
@@ -212,6 +213,16 @@ jobs:
           case "$(printf '%s' "$VITE_FIREBASE_PROJECT_ID" | tr '[:upper:]' '[:lower:]')" in
             demo-*) die "VITE_FIREBASE_PROJECT_ID is a demo-* id; that is the emulator's project" ;;
           esac
+          # site-check:begin
+          # packages/web/firebase.json names the DEV hosting site. Prod must name its own, and its web config must be
+          # for the project being deployed to: otherwise the failure comes after the migrate and the API deploy.
+          if [ "$ENV_NAME" = prod ]; then
+            [ "$VITE_FIREBASE_PROJECT_ID" = "$PROJECT" ] || die "VITE_FIREBASE_PROJECT_ID in $envfile is not GCP_PROJECT_ID"
+            [ "$HOSTING_SITE" != "$SITE" ] || die "HOSTING_SITE for prod is the site in firebase.json (dev's)"
+          fi
+          SITE="${HOSTING_SITE:-$SITE}"
+          [[ "$SITE" =~ ^[a-z0-9-]+$ ]] || die "the hosting site name is not a plain site id"
+          # site-check:end
           VITE_API_BASE_URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format='value(status.url)')" \
             || die "could not read the url of Cloud Run service $SERVICE"
           [ -n "$VITE_API_BASE_URL" ] || die "Cloud Run service $SERVICE has no url"
@@ -241,7 +252,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------------
   build:
     needs: resolve
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: gcp-${{ inputs.env }}
@@ -302,7 +313,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------------
   tools:
     needs: resolve
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -339,7 +350,7 @@ jobs:
   # ---------------------------------------------------------------------------------------------------------------
   deploy:
     needs: [resolve, build, tools]
-    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.env == 'dev'
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: gcp-${{ inputs.env }}
@@ -403,6 +414,10 @@ jobs:
             || die "packages/web/firebase.json has a predeploy or postdeploy hook"
           [ "$(jq -r '.hosting.public' "$web/firebase.json")" = "dist" ] || die "firebase.json hosting.public is not dist"
           cp -R "$dist" "$web/dist"
+          # the site resolve chose (the same one the bundle's auth domain was built with).
+          jq --arg site "$SITE" '.hosting.site = $site' "$web/firebase.json" > "$RUNNER_TEMP/firebase.json" \
+            || die "could not set the hosting site in firebase.json"
+          cp "$RUNNER_TEMP/firebase.json" "$web/firebase.json"
 
       # The deploy tool came from the tools job: a lockfile in this repo, no app code. It is pinned by the sha256 the
       # tools job published as a job output (the control: the artifact is found by name, and the app's npm job shares
@@ -450,6 +465,15 @@ jobs:
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no sha256 digest for $IMAGE:$SHA"; exit 1; }
           echo "DIGEST=$DIGEST" >> "$GITHUB_ENV"
           echo "image digest: $DIGEST"
+          # What was pushed: a single manifest, or an OCI image index (buildx adds provenance attestations). The smoke
+          # reads this file to accept an index's one linux/amd64 child, which is what Cloud Run reports for it (ecofolk#1417).
+          # Same registry login as the push, so no new IAM. Media types and digests are not secret.
+          MANIFEST_FILE="$RUNNER_TEMP/pushed-manifest.json"
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" > "$MANIFEST_FILE" \
+            || { echo "::error::could not read the manifest of $IMAGE@$DIGEST"; exit 1; }
+          echo "MANIFEST_FILE=$MANIFEST_FILE" >> "$GITHUB_ENV"
+          echo "pushed media type: $(jq -r '.mediaType // "none"' "$MANIFEST_FILE")"
+          jq -r '(.manifests // [])[] | "child \(.digest) \(.platform.os // "none")/\(.platform.architecture // "none")"' "$MANIFEST_FILE"
 
       # config check, then schema, both on the pushed digest, BEFORE the API deploy (ecofolk#1419, #1169).
       - name: Check config, then migrate (the deploy is refused unless both succeed)
@@ -509,7 +533,30 @@ jobs:
           [ "$READY" = "$REVISION" ] || fail "revision $REVISION is not the latest Ready revision"
           [ "$(printf '%s' "$TRAFFIC" | tr -s '[:space:]' ' ' | sed 's/ $//')" = "$REVISION 100" ] || fail "revision $REVISION does not hold 100% of traffic"
           REV_DIGEST="$(gcloud run revisions describe "$REVISION" --region "$REGION" --project "$PROJECT" --format='value(status.imageDigest)')"
-          case "$REV_DIGEST" in *"$DIGEST") ;; *) fail "revision runs a different image digest than the one pushed" ;; esac
+          # digest-check:begin
+          # The revision must run exactly what this run pushed: the pushed digest itself, or, when that is an image
+          # index, its ONE linux/amd64 child (what Cloud Run reports for an index). Attestation children (unknown/unknown)
+          # are never candidates. Not loosened to "any well-formed digest".
+          digest_ok() { # <revision digest> <pushed digest> <pushed manifest json file>; sets WHY
+            local rev="$1" want="$2" f="$3" kids n
+            case "$rev" in *"$want") WHY="matches the pushed digest"; return 0 ;; esac
+            if jq -e '.manifests | type == "array"' "$f" >/dev/null 2>&1; then
+              kids="$(jq -r '.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest' "$f")"
+              n="$(printf '%s' "$kids" | grep -c . || true)"
+              if [ "$n" = 1 ]; then
+                case "$rev" in *"$kids") WHY="matches the pushed index's linux/amd64 child"; return 0 ;; esac
+                WHY="the pushed digest is an image index and the revision digest is not its linux/amd64 child (expected '$kids')"
+                return 1
+              fi
+              WHY="the pushed digest is an image index with $n linux/amd64 children (expected exactly 1)"
+              return 1
+            fi
+            WHY="the pushed digest is a single manifest and the revision digest is not it"
+            return 1
+          }
+          # digest-check:end
+          digest_ok "$REV_DIGEST" "$DIGEST" "$MANIFEST_FILE" || fail "revision runs a different image than the one pushed: $WHY (got: '$REV_DIGEST', want: '$DIGEST')"
+          echo "image check: $WHY"
           URL="$(d 'value(status.url)')"
           HEALTH="$(curl -fsS --max-time 20 "$URL/health")" || fail "/health did not answer"
           printf '%s' "$HEALTH" | grep -q '"status" *: *"ok"' || fail "/health is not ok"

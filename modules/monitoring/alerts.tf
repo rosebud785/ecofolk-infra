@@ -11,6 +11,8 @@
 #      export pages the night it happens (ecofolk-infra#109 rework, Architect plan on #135);
 #   6. sync health — a sync_health_failed line from the app's daily sync-health job, or an outbound_usage line
 #      with throttled_429 > 0 (ecofolk-infra#156, ecofolk#1349). Same single channel as the rest (var.notification_channels).
+#   7. join request — a log-match alert on the API's join_request.new line: someone uninvited tried to join
+#      (ecofolk-infra#225, ecofolk#1510). Not a fault; it asks the host to decide.
 #
 # What is deliberately NOT here (Architect spec on #24):
 #   - no google_monitoring_notification_channel: the channel is email (owner's ruling) and is made by
@@ -541,6 +543,43 @@ resource "google_monitoring_alert_policy" "sync_health" {
       **What broke:** the API's daily `sync-health` job logged `sync_health_failed` (a watched sync has not succeeded within twice its cadence, or failed), or an `outbound_usage` line counted at least one HTTP 429 from an external provider (Nominatim or Open-Meteo).
 
       **First thing to check:** Cloud Run → `${var.api_service_name}` → Logs, filtered to `jsonPayload.msg="sync_health_failed"` (the `job` and `reason` fields name the sync) or `jsonPayload.msg="outbound_usage"` (the `provider` and `throttled_429` fields name who throttled). For a stale sync, check its Cloud Scheduler job ran (Scheduler → the job's last attempt) and the API's log for that job's own errors. For a 429, check whether a recent change raised that provider's request rate.
+    EOT
+  }
+}
+
+# 7. Join request (ecofolk-infra#225; Architect design ecofolk#1471 c7519014921, filter key c7520957491). The API logs
+# one join_request.new line per uninvited person, with their uid and provider and never an address, so this email names
+# who to look up and holds no copy of anyone's address. At most one email per 5 minutes.
+resource "google_monitoring_alert_policy" "join_request" {
+  project               = var.project_id
+  display_name          = "EcoFolk: someone new tried to join"
+  combiner              = "OR"
+  notification_channels = var.notification_channels
+  user_labels           = { env = var.env }
+
+  conditions {
+    display_name = "A new uninvited sign-in"
+
+    condition_matched_log {
+      filter = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${var.api_service_name}\" AND jsonPayload.event=\"join_request.new\""
+      label_extractors = {
+        uid      = "EXTRACT(jsonPayload.uid)"
+        provider = "EXTRACT(jsonPayload.provider)"
+      }
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "300s"
+    }
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      Someone new tried to join EcoFolk (provider: $${log.extracted_label.provider}). Open Identity Platform › Users, newest first, or search for uid $${log.extracted_label.uid}. To invite them, run `ecofolk-invite` with their address ([runbook §11](https://github.com/rosebud785/ecofolk-infra/blob/main/docs/runbook.md#11-add-a-registration-invite-ecofolk1500-ecofolk-infra213)).
     EOT
   }
 }

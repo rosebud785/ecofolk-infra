@@ -29,3 +29,8 @@ output "arguments" {
   value       = sort(distinct([for m in regexall("(?m)^\\s*([a-z_]+)\\s*=", local.body) : m[0]]))
   description = "Sorted names of the top-level arguments the call sets (an empty list if the call is missing)."
 }
+
+output "body" {
+  value       = local.body
+  description = "The call's text between its braces (empty if the call is missing), for asserting literal values."
+}

@@ -17,13 +17,13 @@
 # Same keyless ADC as dev: no credentials argument on the provider, no key file anywhere. `region` is
 # deliberately never set on the provider: module.project's pinned default (ef#391) is the single source.
 
-# TODO(go-live): no prod state bucket exists yet. Uncomment once it does, and supply the bucket at init
-# time like dev (`terraform init -backend-config="bucket=<bucket>"`); `init -backend=false` never needs it.
-# terraform {
-#   backend "gcs" {
-#     prefix = "prod"
-#   }
-# }
+# Prod state (ecofolk-infra#219 P5): the bucket is supplied at init, as for dev, and never committed
+# (`terraform init -backend-config="bucket=<bucket>"`); `init -backend=false` never needs it.
+terraform {
+  backend "gcs" {
+    prefix = "prod"
+  }
+}
 
 provider "google" {
   project = local.project_id
@@ -166,6 +166,30 @@ module "migrate_job" {
   secret_env = {
     POSTGRES_INGEST_PASSWORD = module.secrets.secret_ids["POSTGRES_INGEST_PASSWORD"]
   }
+
+  depends_on = [module.project, module.network, module.cloudsql]
+}
+
+# The invite job (ecofolk#1505, Architect spec ecofolk#1416 c7499828541 row B1): batch invites, run by the operator
+# with "Execute with overrides" setting ADDRESSES and TAG. Those two are never set here, so no list is ever stored.
+# It runs as the migrate SA with the migrate job's plain env, and sets no ingest password, so no secret. The deploy
+# workflow owns its image (row B2); until then it holds the placeholder.
+#
+# LOCAL FOLLOW-UP (row C), after this is applied and before row B2 merges: roles/run.developer for ecofolk-deploy
+# on THIS JOB ONLY. IAM is not managed in this public repo.
+module "invite_job" {
+  source          = "../../modules/migrate_job"
+  project_id      = local.project_id
+  env             = "prod"
+  region          = module.project.region
+  name            = "ecofolk-invite"
+  args            = ["/app/packages/db/dist/cli/invite-job.js"]
+  service_account = var.migrate_service_account_email
+  network         = module.network.network_id
+  subnetwork      = module.network.subnet_id
+  timeout_seconds = 300
+  env_vars        = module.migrate_job.env_vars
+  secret_env      = {}
 
   depends_on = [module.project, module.network, module.cloudsql]
 }
@@ -355,6 +379,7 @@ output "resource_names" {
     module.cloudsql.resource_names,
     module.cloudrun_api.resource_names,
     module.migrate_job.resource_names,
+    module.invite_job.resource_names,
     module.idle_sit_sweep.resource_names,
     module.sync_usgs_water.resource_names,
     module.sync_inaturalist.resource_names,

@@ -23,8 +23,8 @@ run "schedule_and_time_zone" {
   }
 
   assert {
-    condition     = google_cloud_scheduler_job.sync.schedule == "0 5,11,17 * * *"
-    error_message = "the sync-usgs-water job must run 0 5,11,17 * * * (ef PR #1105)"
+    condition     = google_cloud_scheduler_job.sync.schedule == "0 5 * * *"
+    error_message = "the sync-usgs-water job must run 0 5 * * * (ecofolk#1363)"
   }
 
   assert {
@@ -38,7 +38,7 @@ run "schedule_and_time_zone" {
   }
 
   assert {
-    condition     = output.scheduler_jobs == [{ name = "sync-usgs-water", schedule = "0 5,11,17 * * *", time_zone = "America/Chicago" }]
+    condition     = output.scheduler_jobs == [{ name = "sync-usgs-water", schedule = "0 5 * * *", time_zone = "America/Chicago" }]
     error_message = "scheduler_jobs must list exactly this job, for environments/dev's stop-window test (#99)"
   }
 }
@@ -61,8 +61,8 @@ run "no_run_hour_in_22_to_04" {
   }
 
   assert {
-    condition     = toset(output.hours) == toset([5, 11, 17])
-    error_message = "sync-usgs-water must fire at 05, 11 and 17 CT, got ${jsonencode(output.hours)}"
+    condition     = toset(output.hours) == toset([5])
+    error_message = "sync-usgs-water must fire at 05 CT only, got ${jsonencode(output.hours)}"
   }
 
   assert {

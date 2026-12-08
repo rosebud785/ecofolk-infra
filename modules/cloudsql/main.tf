@@ -50,6 +50,9 @@ resource "google_sql_database_instance" "postgres" {
     ip_configuration {
       ipv4_enabled    = false
       private_network = var.private_network
+      # #87: the server refuses a connection without TLS. Hardcoded, so no caller can turn it off. Every
+      # client of this instance (QA shares dev's) must already run with TLS on (ef#1480, infra#194).
+      ssl_mode = "ENCRYPTED_ONLY"
     }
 
     # C2 (#2): Sunday 05:00 CT. Cloud SQL takes the hour in UTC and has no time zone, so see the locals.

@@ -77,6 +77,30 @@ run "has_no_public_ip" {
   }
 }
 
+# #87: plaintext connections are refused, in dev and in prod alike.
+run "refuses_unencrypted_connections_in_dev" {
+  command = plan
+
+  assert {
+    condition     = google_sql_database_instance.postgres.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
+    error_message = "ssl_mode must be ENCRYPTED_ONLY"
+  }
+}
+
+run "refuses_unencrypted_connections_in_prod" {
+  command = plan
+
+  variables {
+    project_id = "ecofolk-prod"
+    env        = "prod"
+  }
+
+  assert {
+    condition     = google_sql_database_instance.postgres.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
+    error_message = "ssl_mode must be ENCRYPTED_ONLY in prod too"
+  }
+}
+
 run "backups_are_enabled" {
   command = plan
 

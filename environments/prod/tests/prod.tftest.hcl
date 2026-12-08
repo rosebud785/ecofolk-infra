@@ -1,6 +1,6 @@
 # Issue #144 (Architect SPEC OK 2026-11-02): with mock providers (no credentials, no GCP), assert the prod
 # composition's safety properties, which no other test covers (environments/prod had no tests/). Every run is a
-# plan. Modules' internals are read through their outputs; what a plan cannot show (module blocks, region
+# plan but the last. Modules' internals are read through their outputs; what a plan cannot show (module blocks, region
 # literals) is read from the source by tests/text_guards.
 #
 # Run by CI (tf-test) and locally:
@@ -157,8 +157,8 @@ run "no_qa_or_dev_names" {
   }
 
   assert {
-    condition     = length(output.scheduler_jobs) == 6
-    error_message = "the prod composition should have 6 scheduler jobs (nightly export, idle-sit sweep, sync-usgs-water, sync-inaturalist, sync-soils, sync-health); update this count if a job was added on purpose"
+    condition     = length(output.scheduler_jobs) == 7
+    error_message = "the prod composition should have 7 scheduler jobs (nightly export, idle-sit sweep, sync-usgs-water, sync-inaturalist, sync-soils, sync-noaa-weather, sync-health); update this count if a job was added on purpose"
   }
 }
 
@@ -173,5 +173,110 @@ run "both_runtimes_get_verified_postgres_tls" {
       && lookup(env_vars, "POSTGRES_SSL_SERVERNAME", "") == "ecofolk-prod:ecofolk-pg"
     ])
     error_message = "prod's API service and migrate job must each get POSTGRES_SSL=verify, every server CA PEM and prod's own certificate name"
+  }
+}
+
+# ecofolk#1505 row B1: the ecofolk-invite job.
+run "prod_invite_job_wiring" {
+  command = plan
+
+  assert {
+    condition     = module.invite_job.name == "ecofolk-invite"
+    error_message = "the invite job must be named ecofolk-invite, got ${module.invite_job.name}"
+  }
+
+  assert {
+    condition     = length(module.invite_job.secret_env) == 0
+    error_message = "the invite job must map no secret"
+  }
+
+  assert {
+    condition = (
+      length(module.invite_job.env_vars) > 0 &&
+      toset(keys(module.invite_job.env_vars)) == toset(keys(module.migrate_job.env_vars)) &&
+      !contains(keys(module.invite_job.env_vars), "ADDRESSES") &&
+      !contains(keys(module.invite_job.env_vars), "TAG")
+    )
+    error_message = "the invite job must carry the migrate job's env and neither ADDRESSES nor TAG (those arrive only as execution overrides)"
+  }
+}
+
+# The module has no output for args, so they are read from the call's own text.
+run "prod_invite_job_runs_the_invite_entry" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "invite_job"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*args\\s*=\\s*\\[\"/app/packages/db/dist/cli/invite-job\\.js\"\\]$", output.body)) == 1
+    error_message = "the invite job's args must be exactly the invite-job entry"
+  }
+
+  assert {
+    condition     = length(regexall("migrate\\.js|ADDRESSES|TAG", output.body)) == 0
+    error_message = "the invite job's call must name neither migrate.js, ADDRESSES nor TAG"
+  }
+}
+
+# ecofolk-infra#179: the app registers /internal/sync-noaa-weather only when NOAA_CDO_TOKEN is set, so the prod job and
+# the prod API's mapping land together or not at all. Removing either one fails here.
+# KEEP THIS RUN LAST: it is the only apply, and a later run would see its state instead of the file's overrides.
+run "noaa_job_and_token_mapping_land_together" {
+  # An apply against the mock providers only: a secret's id is unknown at plan. The overrides give the network ids
+  # and API uri the shape cloudrun_api, cloudsql and monitoring validate, which a mock's random strings don't have.
+  command = apply
+
+  # Replaces the file's override_during = plan one for this run: held at plan only, an apply gives the instance's other
+  # computed attributes new mock values ("inconsistent final plan").
+  override_resource {
+    target = module.cloudsql.google_sql_database_instance.postgres
+    values = {
+      server_ca_cert = [{ cert = "-----BEGIN CERTIFICATE-----\nunused here\n-----END CERTIFICATE-----" }]
+    }
+  }
+
+  override_resource {
+    target = module.network.google_compute_network.vpc
+    values = {
+      id        = "projects/ecofolk-prod/global/networks/mock-vpc"
+      self_link = "https://www.googleapis.com/compute/v1/projects/ecofolk-prod/global/networks/mock-vpc"
+    }
+  }
+
+  override_resource {
+    target = module.network.google_compute_subnetwork.subnet
+    values = {
+      id        = "projects/ecofolk-prod/regions/northamerica-northeast1/subnetworks/mock-subnet"
+      self_link = "https://www.googleapis.com/compute/v1/projects/ecofolk-prod/regions/northamerica-northeast1/subnetworks/mock-subnet"
+    }
+  }
+
+  override_resource {
+    target = module.cloudrun_api.google_cloud_run_v2_service.api
+    values = {
+      uri = "https://mock-api.a.run.app"
+    }
+  }
+
+  assert {
+    condition     = keys(module.cloudrun_api.secret_env) == tolist(["NOAA_CDO_TOKEN"])
+    error_message = "the prod API's secret env key set must be exactly NOAA_CDO_TOKEN (a new secret ref needs an enabled version and an accessor first; update this on purpose), found ${jsonencode(keys(module.cloudrun_api.secret_env))}"
+  }
+
+  assert {
+    condition     = lookup(module.cloudrun_api.secret_env, "NOAA_CDO_TOKEN", "") == module.secrets.secret_ids["NOAA_CDO_TOKEN"]
+    error_message = "NOAA_CDO_TOKEN must reference module.secrets' own NOAA_CDO_TOKEN container"
+  }
+
+  assert {
+    condition     = [for j in output.scheduler_jobs : j if j.name == "sync-noaa-weather"] == [{ name = "sync-noaa-weather", schedule = "0 6 1 * *", time_zone = "America/Chicago" }]
+    error_message = "prod must schedule sync-noaa-weather exactly once, at 0 6 1 * * America/Chicago"
   }
 }

@@ -138,7 +138,16 @@ locals {
 locals {
   api_service_account_email = "${var.api_service_account_id}@${var.project_id}.iam.gserviceaccount.com"
 
-  api_env_vars = {
+  # ecofolk-infra#194 (ecofolk#1480): verified TLS to Cloud SQL, ONE source for the API, the check-config job and the
+  # migrate job. The server's private IP never matches its certificate by name, so the app compares the certificate's CN
+  # with POSTGRES_SSL_SERVERNAME instead. The CA is a public certificate. tests/postgres_tls.tftest.hcl.
+  postgres_tls_env = {
+    POSTGRES_SSL            = "verify"
+    POSTGRES_SSL_CA         = module.cloudsql.server_ca_cert_pem
+    POSTGRES_SSL_SERVERNAME = module.cloudsql.server_cert_common_name
+  }
+
+  api_env_vars = merge(local.postgres_tls_env, {
     INTERNAL_AUDIENCE_BASE = local.api_base_url
     INTERNAL_INVOKER_EMAIL = local.sweep_invoker_email
 
@@ -154,7 +163,7 @@ locals {
     POSTGRES_PORT       = "5432" # the code default is 5440 (the local dev stack's)
     POSTGRES_USER       = "ecofolk"
     POSTGRES_DB         = module.cloudsql.database_name
-  }
+  })
 
   # Secret Manager secrets mapped as secret_key_ref at "latest" (issue #66). Three, not four: the retired sweep shared secret is
   # gone from the API (ecofolk#1108, one OIDC verifier on /internal), so no env var is mapped for it. A name
@@ -259,20 +268,44 @@ module "migrate_job" {
   network         = module.network.network_id
   subnetwork      = module.network.subnet_id
 
-  env_vars = {
+  env_vars = merge(local.postgres_tls_env, {
     DB_HOST                     = module.cloudsql.private_ip_address
     DB_NAME                     = module.cloudsql.database_name
     DB_IAM_USER                 = trimsuffix(local.migrate_sa_email, ".gserviceaccount.com")
     DB_INSTANCE_CONNECTION_NAME = module.cloudsql.connection_name
     # The API's runtime DB user (config.ts default): the migrate CLI grants it DML after migrating (ecofolk#1180).
     DB_RUNTIME_USER = "ecofolk"
-  }
+  })
 
   # The job's ONE secret (Architect, ecofolk#1180 ruling (3)): the value the migrator sets on ecofolk_ingest, the
   # same Secret Manager ref the API maps. Not a DB login: the migrator logs in by IAM.
   secret_env = {
     POSTGRES_INGEST_PASSWORD = module.secrets.secret_ids["POSTGRES_INGEST_PASSWORD"]
   }
+
+  depends_on = [module.project, module.network, module.cloudsql]
+}
+
+# The invite job (ecofolk#1505, Architect spec ecofolk#1416 c7499828541 row B1): batch invites, run by the operator
+# with "Execute with overrides" setting ADDRESSES and TAG. Those two are never set here, so no list is ever stored.
+# It runs as the migrate SA with the migrate job's plain env, and sets no ingest password, so no secret. The deploy
+# workflow owns its image (row B2); until then it holds the placeholder.
+#
+# LOCAL FOLLOW-UP (row C), after this is applied and before row B2 merges: roles/run.developer for ecofolk-deploy
+# on THIS JOB ONLY. IAM is not managed in this public repo.
+module "invite_job" {
+  source          = "../../modules/migrate_job"
+  project_id      = var.project_id
+  env             = local.env
+  region          = module.project.region
+  name            = "ecofolk-invite"
+  args            = ["/app/packages/db/dist/cli/invite-job.js"]
+  service_account = local.migrate_sa_email
+  network         = module.network.network_id
+  subnetwork      = module.network.subnet_id
+  timeout_seconds = 300
+  env_vars        = module.migrate_job.env_vars
+  secret_env      = {}
 
   depends_on = [module.project, module.network, module.cloudsql]
 }
@@ -357,7 +390,7 @@ module "sync_noaa_weather" {
 }
 
 # sync-health (ecofolk-infra#156, ecofolk#1349): one Cloud Scheduler job POSTs {api}/internal/sync-health daily at
-# 07:15 America/Chicago (the app's registry cadence, after the other syncs) and outside #14's stop window. Same OIDC pattern and SAME invoker
+# 07:15 America/Chicago (the app's registry cadence, after the other syncs) and 19:15 (#191) and outside #14's stop window. Same OIDC pattern and SAME invoker
 # as the jobs above; no new SA, binding or actAs. The alert on its `sync_health_failed` lines is in module.monitoring.
 module "sync_health" {
   source           = "../../modules/sync_health"
@@ -536,6 +569,7 @@ output "resource_names" {
     module.cloudrun_api.resource_names,
     module.check_config_job.resource_names,
     module.migrate_job.resource_names,
+    module.invite_job.resource_names,
     module.idle_sit_sweep.resource_names,
     module.sync_usgs_water.resource_names,
     module.sync_inaturalist.resource_names,

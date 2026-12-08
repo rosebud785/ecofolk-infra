@@ -1,6 +1,6 @@
 # Issue #144 (Architect SPEC OK 2026-11-02): with mock providers (no credentials, no GCP), assert the prod
 # composition's safety properties, which no other test covers (environments/prod had no tests/). Every run is a
-# plan. Modules' internals are read through their outputs; what a plan cannot show (module blocks, region
+# plan but the last. Modules' internals are read through their outputs; what a plan cannot show (module blocks, region
 # literals) is read from the source by tests/text_guards.
 #
 # Run by CI (tf-test) and locally:
@@ -18,6 +18,19 @@ override_data {
   target = data.google_project.this
   values = {
     number = "1234567890"
+  }
+}
+
+# ecofolk-infra#194: two CA entries, as during a rotation, so the concatenation is asserted. Placeholder text, not
+# certificates. override_during = plan makes them known to a plan.
+override_resource {
+  target          = module.cloudsql.google_sql_database_instance.postgres
+  override_during = plan
+  values = {
+    server_ca_cert = [
+      { cert = "-----BEGIN CERTIFICATE-----\nfirst\n-----END CERTIFICATE-----\n" },
+      { cert = "-----BEGIN CERTIFICATE-----\nsecond\n-----END CERTIFICATE-----" },
+    ]
   }
 }
 
@@ -149,12 +162,85 @@ run "no_qa_or_dev_names" {
   }
 }
 
+run "both_runtimes_get_verified_postgres_tls" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for env_vars in [module.cloudrun_api.env_vars, module.migrate_job.env_vars] :
+      lookup(env_vars, "POSTGRES_SSL", "") == "verify"
+      && lookup(env_vars, "POSTGRES_SSL_CA", "") == "-----BEGIN CERTIFICATE-----\nfirst\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nsecond\n-----END CERTIFICATE-----"
+      && lookup(env_vars, "POSTGRES_SSL_SERVERNAME", "") == "ecofolk-prod:ecofolk-pg"
+    ])
+    error_message = "prod's API service and migrate job must each get POSTGRES_SSL=verify, every server CA PEM and prod's own certificate name"
+  }
+}
+
+# ecofolk#1505 row B1: the ecofolk-invite job.
+run "prod_invite_job_wiring" {
+  command = plan
+
+  assert {
+    condition     = module.invite_job.name == "ecofolk-invite"
+    error_message = "the invite job must be named ecofolk-invite, got ${module.invite_job.name}"
+  }
+
+  assert {
+    condition     = length(module.invite_job.secret_env) == 0
+    error_message = "the invite job must map no secret"
+  }
+
+  assert {
+    condition = (
+      length(module.invite_job.env_vars) > 0 &&
+      toset(keys(module.invite_job.env_vars)) == toset(keys(module.migrate_job.env_vars)) &&
+      !contains(keys(module.invite_job.env_vars), "ADDRESSES") &&
+      !contains(keys(module.invite_job.env_vars), "TAG")
+    )
+    error_message = "the invite job must carry the migrate job's env and neither ADDRESSES nor TAG (those arrive only as execution overrides)"
+  }
+}
+
+# The module has no output for args, so they are read from the call's own text.
+run "prod_invite_job_runs_the_invite_entry" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "invite_job"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*args\\s*=\\s*\\[\"/app/packages/db/dist/cli/invite-job\\.js\"\\]$", output.body)) == 1
+    error_message = "the invite job's args must be exactly the invite-job entry"
+  }
+
+  assert {
+    condition     = length(regexall("migrate\\.js|ADDRESSES|TAG", output.body)) == 0
+    error_message = "the invite job's call must name neither migrate.js, ADDRESSES nor TAG"
+  }
+}
+
 # ecofolk-infra#179: the app registers /internal/sync-noaa-weather only when NOAA_CDO_TOKEN is set, so the prod job and
 # the prod API's mapping land together or not at all. Removing either one fails here.
+# KEEP THIS RUN LAST: it is the only apply, and a later run would see its state instead of the file's overrides.
 run "noaa_job_and_token_mapping_land_together" {
   # An apply against the mock providers only: a secret's id is unknown at plan. The overrides give the network ids
   # and API uri the shape cloudrun_api, cloudsql and monitoring validate, which a mock's random strings don't have.
   command = apply
+
+  # Replaces the file's override_during = plan one for this run: held at plan only, an apply gives the instance's other
+  # computed attributes new mock values ("inconsistent final plan").
+  override_resource {
+    target = module.cloudsql.google_sql_database_instance.postgres
+    values = {
+      server_ca_cert = [{ cert = "-----BEGIN CERTIFICATE-----\nunused here\n-----END CERTIFICATE-----" }]
+    }
+  }
 
   override_resource {
     target = module.network.google_compute_network.vpc

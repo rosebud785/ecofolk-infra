@@ -1031,7 +1031,7 @@ on one line, in this order, with the number in place of `<N>`.
    gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,list
    ```
 
-2. **Revoke and/or grant.** Run only what you need. For a hand-over, **grant first, then revoke**, so there is a
+2. **Grant and/or revoke.** Run only what you need. For a hand-over, **grant first, then revoke**, so there is a
    moderator whatever the revoke says. There is no database pre-read: a refused revoke writes nothing.
 
    ```bash

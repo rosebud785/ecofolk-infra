@@ -7,7 +7,7 @@
 # alerts when the job's "ran" line is absent, and the Monitoring API caps that horizon at 25 h. With one run a day the
 # next line was due only inside the last hour of it, and the alert could evaluate first (11-23: fired 07:18, resolved
 # 07:20). With 12 h between lines a healthy job never reaches the 19 h at which the condition can first fire.
-# 07:15 is the app's own registry cadence (routes/internal.ts: "15 7 * * *, after the other syncs"): after the last scheduled sync (iNat 05:30, usgs 05/11/17 and the two monthly jobs at 06:00 on the 1st and 2nd), and outside #14's
+# 07:15 is the app's own registry cadence (routes/internal.ts: "15 7 * * *, after the other syncs"): after the last scheduled sync (iNat 05:30, usgs 05:00 and the two monthly jobs at 06:00 on the 1st and 2nd), and outside #14's
 # 22:15–04:45 CT dev Cloud SQL stop (docs/alerting-policy.md), since the job reads the database. The schedule is
 # fixed here, not a variable.
 #

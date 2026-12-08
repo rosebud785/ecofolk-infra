@@ -1018,3 +1018,37 @@ Administrator's own home directory. Both are accepted under ecofolk#1496.
 
 **Performed 2026-12-07** (ecofolk#1500 c7499716204): count went from `total 1 used 1 unused 0` to
 `total 2 used 1 unused 1`.
+
+### 11.1 Grant or revoke moderator (ecofolk#1547)
+
+Dev only; use on prod needs Andy's ruling first. Needs the image with this command deployed to dev (the Deployer
+confirms). Users are named by Human number; no address or name is entered or printed. Run in Cloud Shell, each command
+on one line, in this order, with the number in place of `<N>`.
+
+1. **List**, and confirm each number you are about to change is the expected account.
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,list
+   ```
+
+2. **Revoke and/or grant.** Run only the one you need; for a hand-over, revoke first.
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,moderator,--human,<N>
+   ```
+
+   ```bash
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,grant,moderator,--human,<N>
+   ```
+
+3. **List** again (step 1's command).
+
+Each result is in that execution's log (put its name in place of `EXECUTION_NAME`):
+
+```bash
+gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND labels.\"run.googleapis.com/execution_name\"=EXECUTION_NAME" --project=ecofolk-dev --freshness=1h --format="value(textPayload)"
+```
+
+A change reads `Human<N>: moderator granted` or `Human<N>: moderator revoked`; `already moderator` and
+`not a moderator` mean nothing changed. Revoke refuses a user whose moderator comes from the legacy role or flag
+(`... comes from its legacy role; not changed`).

@@ -974,6 +974,33 @@ arrives per person. Several people within 5 minutes may arrive as one email, so 
 Dev only. Run by a **GCP Administrator** (today: Andy, project owner). Not through GitHub, a SQL console or database
 admin rights. An address never goes in an issue, a PR, a committed file or this runbook.
 
+### 11.0 The `ecofolk-invite` job (ecofolk#1416, ecofolk-infra#218)
+
+Needs the `ecofolk-invite` job on the deployed image: the deploy updates it (never runs it) on every dev deploy. If the
+job does not exist yet, or a deploy has not run since it was created, use the fallback below.
+
+Console › Cloud Run › Jobs › **`ecofolk-invite`** › **Execute with overrides** › Variables & secrets:
+
+1. `ADDRESSES` = the list, pasted as is. Commas, semicolons, spaces and newlines all separate. At most 500.
+2. `TAG` = who or why, 1 to 200 characters. Required whenever `ADDRESSES` is set.
+3. **Execute**, then read the execution's **Logs**.
+
+With **no `ADDRESSES`**, the job only prints the count. There are no positional arguments and nothing to delete first,
+so the `migrate.js` trap below cannot happen here.
+
+**Use Execute with overrides, never "Edit" the job.** An edit saves the list into the job's configuration. Terraform
+would revert it on the next apply, but by then it has been stored.
+
+**Reading the log.** Each item prints `added a***@domain` or `already invited a***@domain`. A bad item prints
+`rejected item N: not an email address`, and a database error prints `failed item N (<code>)`; N is the item's 1-based
+position in your list, never its value. Then two summary lines:
+`added N already N rejected N failed N duplicates N` and `total N used N unused N`. The execution shows **Failed**
+(exit 1) if any item was rejected or failed, even though the good items were added; re-running the same list is the
+recovery, since every add is idempotent. The addresses stay in the execution's override record in the private GCP
+project (accepted under ecofolk#1496).
+
+### Fallback: the CLI on `ecofolk-migrate`
+
 **Use Cloud Shell, not the console's override form.** `--args` replaces the job's arguments outright. The console form
 keeps the job's own `migrate.js` argument unless you delete it, and the job then runs a migration, succeeds, and adds
 nothing.

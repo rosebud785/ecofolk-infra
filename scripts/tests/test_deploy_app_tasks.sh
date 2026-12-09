@@ -86,5 +86,29 @@ if cmp -s "$work/digest.sh" "$work/digest-mutant.sh"; then bad "digest mutant: t
   if [ "$r" = 0 ]; then ok mutant_caught_any_child_accepted; else bad "digest mutant was NOT caught (it still refuses the differing child)"; fi
 fi
 
+# --- ecofolk-infra#218: the invite job is UPDATED to the pushed image and NEVER executed -----------------------------
+# A deploy has no address list to give, so any `jobs execute` on INVITE_JOB would be a run with nothing to do (or, worse,
+# with the job's stored configuration). Update only.
+step deploy 'Point the invite job' > "$work/invite.sh" || { echo "no deploy 'Point the invite job' step"; exit 1; }
+if grep -q 'gcloud run jobs update "\$INVITE_JOB" --image "\$IMAGE@\$DIGEST"' "$work/invite.sh"; then ok invite_job_is_updated_to_the_pushed_digest; else bad "invite_job_is_updated_to_the_pushed_digest"; fi
+# Every step of the deploy job, not just this one: nothing may execute INVITE_JOB.
+python3 -I - "$wf" > "$work/deploy-runs.txt" <<'PYEOF'
+import sys, yaml
+doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+for s in doc["jobs"]["deploy"]["steps"]:
+    if "run" in s:
+        print(s["run"])
+PYEOF
+if grep -E 'jobs execute[^|;&]*INVITE_JOB' "$work/deploy-runs.txt" >/dev/null; then bad "no_jobs_execute_on_invite_job (found one)"; else ok no_jobs_execute_on_invite_job; fi
+# Known-wrong control: the same check must catch an execute if one is added.
+{ cat "$work/deploy-runs.txt"; echo 'gcloud run jobs execute "$INVITE_JOB" --region "$REGION"'; } > "$work/deploy-runs-mutant.txt"
+if grep -E 'jobs execute[^|;&]*INVITE_JOB' "$work/deploy-runs-mutant.txt" >/dev/null; then ok mutant_caught_invite_job_execute; else bad "invite execute mutant was NOT caught"; fi
+# The loop's `jobs execute "$job"` must still only walk the check-config and migrate jobs.
+if grep -q 'for job in "\$CHECK_JOB" "\$MIGRATE_JOB"; do' "$work/deploy-runs.txt"; then ok execute_loop_is_still_check_and_migrate_only; else bad "execute_loop_is_still_check_and_migrate_only"; fi
+# A failed update says the API deploy already happened.
+mkdir -p "$work/fakebin"; printf '#!/bin/sh\nexit 1\n' > "$work/fakebin/gcloud"; chmod +x "$work/fakebin/gcloud"
+r=0; o="$(env -i PATH="$work/fakebin:$PATH" INVITE_JOB=ecofolk-invite IMAGE=i DIGEST=sha256:x REGION=r PROJECT=p bash -e "$work/invite.sh" 2>&1)" || r=$?
+if [ "$r" = 1 ] && [[ "$o" == *'DONE'* && "$o" == *'previous image'* ]]; then ok invite_update_failure_says_the_deploy_already_happened; else bad "invite_update_failure_says_the_deploy_already_happened (rc=$r): $o"; fi
+
 if [ "$fail" != 0 ]; then echo "test_deploy_app_tasks: FAILED (scratch left in $work)"; exit 1; fi
 echo "all cases passed"

@@ -994,7 +994,9 @@ would revert it on the next apply, but by then it has been stored.
 **Reading the log.** Each item prints `added a***@domain` or `already invited a***@domain`. A bad item prints
 `rejected item N: not an email address`, and a database error prints `failed item N (<code>)`; N is the item's 1-based
 position in your list, never its value. Then two summary lines:
-`added N already N rejected N failed N duplicates N` and `total N used N unused N`. The execution shows **Failed**
+`added N already N rejected N failed N duplicates N ignored N` and `total N used N unused N`. `ignored` counts
+items with no `@` and no `.`, such as the name words of a pasted "To:" line (`Ada Lovelace <ada@example.org>`): they are
+skipped, not rejected, and do not fail the run. A word with a dot but no `@` is a broken address and is rejected. The execution shows **Failed**
 (exit 1) if any item was rejected or failed, even though the good items were added; re-running the same list is the
 recovery, since every add is idempotent. The addresses stay in the execution's override record in the private GCP
 project (accepted under ecofolk#1496).

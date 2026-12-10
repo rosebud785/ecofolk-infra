@@ -1598,6 +1598,32 @@ jobs:
       - uses: gruntwork-io/terragrunt-action@$SHA
         with: \${{ fromJSON(vars.W) }}
 EOF2
+run_case env25_container_whole_expression fail 'job container-level .container:. is an expression' env25_container_whole_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container: \${{ fromJSON(vars.C) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case env26_container_plain_image pass '-' env26_container_plain_image.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container: node:22
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
 run_case env11_job_level fail 'does not prove an environments/dev target' envjob.yml <<EOF2
 on:
   push:

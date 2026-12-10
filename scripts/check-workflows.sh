@@ -39,7 +39,8 @@
 #        TF_CLI_ARGS, TF_CLI_ARGS_*, TERRAGRUNT_* and TG_*, must be a literal dev path or a plain non-path
 #        literal (as in (b); no expression, no env indirection): `-no-color` passes, `-chdir=environments/prod`
 #        and `TERRAGRUNT_WORKING_DIR: ${{ vars.X }}` fail (#195).
-#      - `env:` must be a literal mapping at every level of a capable step (#242).
+#      - `env:` and `container:` must be literal mappings at every level of a capable step (a plain image name is
+#        allowed) (#242).
 #      - each capable segment's directory comes from its `-chdir=`, else the step's `working-directory`, else
 #        the job's, else the workflow's `defaults.run.working-directory`; no source = unsafe. It must resolve
 #        to [<prefix>/]environments/dev (then end or `/`; the prefix a fixed relative path, no `..`, no

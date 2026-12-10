@@ -410,8 +410,15 @@ SETUP_ONLY_ACTIONS = frozenset({"hashicorp/setup-terraform", "opentofu/setup-ope
 REDIRECT_ENV = re.compile(r"TF_CLI_ARGS(?:_.*)?|TERRAGRUNT_.*|TG_.*", re.DOTALL)
 
 
+def _expression_node(node: yaml.Node | None) -> bool:
+    """A whole `container: ${{ ... }}` (#242): its `env` cannot be read. A plain image name has none."""
+    return isinstance(node, yaml.ScalarNode) and "${{" in node.value
+
+
 def _unreadable_env(node: yaml.Node | None, loader: yaml.SafeLoader) -> bool:
     """`env:` present but not a literal mapping (`env: ${{ fromJSON(vars.E) }}`): it proves nothing (#242)."""
+    if _expression_node(node):
+        return True
     env = _mapping_get(node, loader, "env")
     return env is not None and not isinstance(env, yaml.MappingNode)
 
@@ -514,7 +521,8 @@ def tf_violations(path: str) -> list[tuple[int, str]]:
 
             def hit(line: int, env_nodes: list[yaml.Node]) -> None:
                 bad = next((levels[id(n)] for n in env_nodes if id(n) in levels and _unreadable_env(n, loader)), None)
-                why = f"the {bad}-level `env:` is an expression or not a mapping (#242); write it as a literal mapping"
+                key = "container" if any(_expression_node(n) for n in env_nodes) else "env"
+                why = f"the {bad}-level `{key}:` is an expression or not a mapping (#242); write it as a literal mapping"
                 hits[line] = hits.get(line) or (why if bad else "")
 
             def on_scalars(v: yaml.Node, key: object) -> list[yaml.ScalarNode]:

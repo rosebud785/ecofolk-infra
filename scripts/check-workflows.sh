@@ -39,6 +39,7 @@
 #        TF_CLI_ARGS, TF_CLI_ARGS_*, TERRAGRUNT_* and TG_*, must be a literal dev path or a plain non-path
 #        literal (as in (b); no expression, no env indirection): `-no-color` passes, `-chdir=environments/prod`
 #        and `TERRAGRUNT_WORKING_DIR: ${{ vars.X }}` fail (#195).
+#      - `env:` must be a literal mapping at every level of a capable step (#242).
 #      - each capable segment's directory comes from its `-chdir=`, else the step's `working-directory`, else
 #        the job's, else the workflow's `defaults.run.working-directory`; no source = unsafe. It must resolve
 #        to [<prefix>/]environments/dev (then end or `/`; the prefix a fixed relative path, no `..`, no
@@ -135,9 +136,9 @@ for f in "${files[@]}"; do
   # Positive proof of a dev target PER plan/apply-capable step (--tf-violations, on the parsed scalars): each
   # one that cannot prove it is reported at file:line.
   py="$(dirname "${BASH_SOURCE[0]}")/check-workflow-permissions.py"
-  while IFS= read -r n; do
+  while IFS=$'\t' read -r n why; do
     [ -n "$n" ] || continue
-    report "$f" "$n" "plan/apply-capable line that does not prove an environments/dev target; CI only validates prod (#12, #88)"
+    report "$f" "$n" "plan/apply-capable line that does not prove an environments/dev target; CI only validates prod (#12, #88)${why:+: $why}"
   done < <(python3 -I "$py" --tf-violations "$f")
 done
 

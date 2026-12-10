@@ -410,13 +410,21 @@ SETUP_ONLY_ACTIONS = frozenset({"hashicorp/setup-terraform", "opentofu/setup-ope
 REDIRECT_ENV = re.compile(r"TF_CLI_ARGS(?:_.*)?|TERRAGRUNT_.*|TG_.*", re.DOTALL)
 
 
+def _unreadable_env(node: yaml.Node | None, loader: yaml.SafeLoader) -> bool:
+    """`env:` present but not a literal mapping (`env: ${{ fromJSON(vars.E) }}`): it proves nothing (#242)."""
+    env = _mapping_get(node, loader, "env")
+    return env is not None and not isinstance(env, yaml.MappingNode)
+
+
 def _redirect_env_ok(nodes: list[yaml.Node], loader: yaml.SafeLoader) -> bool:
     """For a plan/apply-capable step or job: EVERY redirect-family key in the `env:` of each of `nodes` (step, job,
     job container, workflow; a nearer value does not excuse a farther one) must be a literal dev path or a plain non-path
     literal. No env indirection: the value itself is judged."""
     for node in nodes:
+        if _unreadable_env(node, loader):
+            return False
         env = _mapping_get(node, loader, "env")
-        if not isinstance(env, yaml.MappingNode):
+        if env is None:
             continue
         for k, v in mapping_items(env, loader):
             if not (isinstance(k, yaml.ScalarNode) and REDIRECT_ENV.fullmatch(k.value)):
@@ -485,8 +493,9 @@ def _capable(seg: str) -> bool:
     return not TEXT_RE.match(rest)
 
 
-def tf_violations(path: str) -> list[int]:
-    """Lines of plan/apply-capable segments whose target is not PROVEN dev, per step. [1] on a parse failure.
+def tf_violations(path: str) -> list[tuple[int, str]]:
+    """(line, reason) of plan/apply-capable segments whose target is not PROVEN dev, per step; reason is "" unless
+    an unreadable `env:` is the cause. [(1, "")] on a parse failure.
     A step's source is the segment's `-chdir=`, then the step's `working-directory`, then the job's, then the
     workflow's `defaults.run.working-directory`; none = unsafe. A job-level reusable-workflow call and a
     `uses:` action named plan/apply are capable too, and need the whole workflow to prove dev. Any non-dev
@@ -499,8 +508,14 @@ def tf_violations(path: str) -> list[int]:
         try:
             root = loader.get_single_node()
             if root is None or not isinstance(root, yaml.MappingNode):
-                return [1]
-            hits: set[int] = set()
+                return [(1, "")]
+            hits: dict[int, str] = {}
+            levels = {id(root): "workflow"}
+
+            def hit(line: int, env_nodes: list[yaml.Node]) -> None:
+                bad = next((levels[id(n)] for n in env_nodes if id(n) in levels and _unreadable_env(n, loader)), None)
+                why = f"the {bad}-level `env:` is an expression or not a mapping (#242); write it as a literal mapping"
+                hits[line] = hits.get(line) or (why if bad else "")
 
             def on_scalars(v: yaml.Node, key: object) -> list[yaml.ScalarNode]:
                 return scalar_nodes(v, PATH_FILTERS if key in ON_KEYS else ())
@@ -533,7 +548,7 @@ def tf_violations(path: str) -> list[int]:
                         m = CHDIR.search(re.sub(r"[\"'\\]", "", seg))
                         source = m.group(1) if m else source_wd
                         if not (no_foreign_env and redirect_ok and _target_ok(source, envs)):
-                            hits.add(line)
+                            hit(line, env_nodes)
 
             if isinstance(jobs, yaml.MappingNode):
                 for _, job in mapping_items(jobs, loader):
@@ -541,11 +556,13 @@ def tf_violations(path: str) -> list[int]:
                     # `container.env` is set where the job's `run:` steps execute; `services:` run no steps.
                     container = _mapping_get(job, loader, "container")
                     steps = _mapping_get(job, loader, "steps")
+                    levels[id(job)], levels[id(container)] = "job", "job container"
                     if isinstance(steps, yaml.SequenceNode):
                         for st in steps.value:
                             step_wd = _mapping_get(st, loader, "working-directory")
                             wds = [step_wd.value if isinstance(step_wd, yaml.ScalarNode) else None, job_wd, wf_wd]
                             step_envs = [_literal_env(st, loader), job_env, wf_env]
+                            levels[id(st)] = "step"
                             check_unit(scalar_nodes(st), step_envs, wds, [st, job, container, root])
                             uses_n = _mapping_get(st, loader, "uses")
                             if isinstance(uses_n, yaml.ScalarNode):
@@ -555,7 +572,7 @@ def tf_violations(path: str) -> list[int]:
                                     and _redirect_env_ok([st, job, container, root], loader)
                                     and _with_proves_dev(_mapping_get(st, loader, "with"), step_envs)
                                 ):
-                                    hits.add(uses_n.start_mark.line + 1)
+                                    hit(uses_n.start_mark.line + 1, [st, job, container, root])
                     check_unit(scalar_nodes(job, ("steps",)), [job_env, wf_env], [job_wd, wf_wd], [job, container, root])
             skip = ("jobs",)
             rest = [s for k, v in mapping_items(root, loader) if key_name(k) not in skip for s in on_scalars(v, key_name(k))]
@@ -567,12 +584,12 @@ def tf_violations(path: str) -> list[int]:
             for uses_v in _uses_values(root, loader):
                 name = uses_v.value.split("@", 1)[0]
                 if ".github/workflows/" in name and not workflow_dev_only:
-                    hits.add(uses_v.start_mark.line + 1)
-            return sorted(hits)
+                    hits.setdefault(uses_v.start_mark.line + 1, "")
+            return sorted(hits.items())
         finally:
             loader.dispose()
     except (yaml.YAMLError, OSError, UnicodeDecodeError, RecursionError):
-        return [1]
+        return [(1, "")]
 
 
 def _uses_values(node: yaml.Node, loader: yaml.SafeLoader) -> list[yaml.ScalarNode]:
@@ -603,8 +620,8 @@ def main(argv: list[str]) -> int:
         print(trigger_of(argv[1]))
         return 0
     if len(argv) == 2 and argv[0] == "--tf-violations":
-        for n in tf_violations(argv[1]):
-            print(n)
+        for n, why in tf_violations(argv[1]):
+            print(f"{n}\t{why}")
         return 0
     if len(argv) < 2:
         print("usage: check-workflow-permissions.py <allowlist,comma-separated> <file>...", file=sys.stderr)

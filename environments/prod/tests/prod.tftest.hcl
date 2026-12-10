@@ -151,9 +151,15 @@ run "no_qa_or_dev_names" {
     error_message = "resource_names should list the whole prod composition; it has ${length(output.resource_names)}"
   }
 
+  # ecofolk-infra#223: the one exception. It is prod's own bucket, holding the archive OF dev.
   assert {
-    condition     = length([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n))]) == 0
-    error_message = "a prod resource name carries qa or dev: ${jsonencode([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n))])}"
+    condition     = contains(output.resource_names, "google_storage_bucket/ecofolk-prod-dev-archive")
+    error_message = "the prod composition must include the ecofolk-prod-dev-archive bucket"
+  }
+
+  assert {
+    condition     = length([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n)) && n != "google_storage_bucket/ecofolk-prod-dev-archive"]) == 0
+    error_message = "a prod resource name carries qa or dev: ${jsonencode([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n)) && n != "google_storage_bucket/ecofolk-prod-dev-archive"])}"
   }
 
   assert {

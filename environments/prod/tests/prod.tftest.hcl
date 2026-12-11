@@ -207,6 +207,49 @@ run "prod_invite_job_wiring" {
   }
 }
 
+# ecofolk-infra#222 (P5, prod operations): the alert policies, and the export-success metric they watch. The export
+# job and bucket are asserted in cloud_sql_is_protected_with_c2_windows. Policy ids are server-assigned, so keys only.
+run "prod_alert_policies_are_planned" {
+  command = plan
+
+  assert {
+    condition = toset(keys(module.monitoring.alert_policy_names)) == toset([
+      "api_5xx_rate", "db_connection_failures", "media_write_failures", "sql_export_stale",
+      "sql_export_attempt_failed", "sync_health", "join_request",
+    ])
+    error_message = "prod must plan the seven alert policies, found ${jsonencode(keys(module.monitoring.alert_policy_names))}"
+  }
+
+  assert {
+    condition     = module.monitoring.log_metric_names.sql_export_successes == "ecofolk-sql-export-successes"
+    error_message = "prod must plan the export-success metric the stale-export alert watches"
+  }
+}
+
+# What the module's outputs cannot show: which export job it watches and whom it notifies.
+run "prod_monitoring_watches_the_export_and_notifies_the_channels" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "monitoring"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*sql_export_job_name\\s*=\\s*module\\.cloudsql\\.export_job_name$", output.body)) == 1
+    error_message = "prod's monitoring must watch module.cloudsql's own nightly export job"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*notification_channels\\s*=\\s*var\\.alert_notification_channels$", output.body)) == 1
+    error_message = "every prod alert must notify var.alert_notification_channels"
+  }
+}
+
 # The module has no output for args, so they are read from the call's own text.
 run "prod_invite_job_runs_the_invite_entry" {
   command = plan

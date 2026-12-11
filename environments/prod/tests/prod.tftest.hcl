@@ -207,6 +207,49 @@ run "prod_invite_job_wiring" {
   }
 }
 
+# ecofolk-infra#222 (P5, prod operations): the alert policies, and the export-success metric they watch. The export
+# job and bucket are asserted in cloud_sql_is_protected_with_c2_windows. Policy ids are server-assigned, so keys only.
+run "prod_alert_policies_are_planned" {
+  command = plan
+
+  assert {
+    condition = toset(keys(module.monitoring.alert_policy_names)) == toset([
+      "api_5xx_rate", "db_connection_failures", "media_write_failures", "sql_export_stale",
+      "sql_export_attempt_failed", "sync_health", "join_request",
+    ])
+    error_message = "prod must plan the seven alert policies, found ${jsonencode(keys(module.monitoring.alert_policy_names))}"
+  }
+
+  assert {
+    condition     = module.monitoring.log_metric_names.sql_export_successes == "ecofolk-sql-export-successes"
+    error_message = "prod must plan the export-success metric the stale-export alert watches"
+  }
+}
+
+# What the module's outputs cannot show: which export job it watches and whom it notifies.
+run "prod_monitoring_watches_the_export_and_notifies_the_channels" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "monitoring"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*sql_export_job_name\\s*=\\s*module\\.cloudsql\\.export_job_name$", output.body)) == 1
+    error_message = "prod's monitoring must watch module.cloudsql's own nightly export job"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*notification_channels\\s*=\\s*var\\.alert_notification_channels$", output.body)) == 1
+    error_message = "every prod alert must notify var.alert_notification_channels"
+  }
+}
+
 # The module has no output for args, so they are read from the call's own text.
 run "prod_invite_job_runs_the_invite_entry" {
   command = plan
@@ -228,6 +271,40 @@ run "prod_invite_job_runs_the_invite_entry" {
   assert {
     condition     = length(regexall("migrate\\.js|ADDRESSES|TAG", output.body)) == 0
     error_message = "the invite job's call must name neither migrate.js, ADDRESSES nor TAG"
+  }
+}
+
+# ecofolk-infra#221 (Architect, 2026-12-11): email and password sign-in is OFF on prod, by the module's default, so the first
+# apply creates it closed and no console toggle is ever needed. The environment must not override the default.
+run "prod_email_sign_in_is_off" {
+  command = plan
+
+  assert {
+    condition     = module.auth.email_password_enabled == false
+    error_message = "prod's email and password sign-in must be OFF (ecofolk-infra#221): it is the module default and the environment must not override it"
+  }
+}
+
+run "prod_does_not_override_the_email_default" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "auth"
+  }
+
+  assert {
+    condition     = output.source == "../../modules/auth"
+    error_message = "the module \"auth\" call was not found in environments/prod/main.tf, so the override check proves nothing"
+  }
+
+  assert {
+    condition     = length(regexall("email_password_enabled", output.body)) == 0
+    error_message = "environments/prod must not set email_password_enabled on module.auth: the secure default is the value (ecofolk-infra#221)"
   }
 }
 

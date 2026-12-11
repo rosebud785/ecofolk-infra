@@ -14,6 +14,14 @@ variable "web_host" {
   }
 }
 
+# ecofolk-infra#221 (Architect, 2026-12-11): OFF unless a caller says otherwise, and no environment does. The API refuses
+# these tokens anyway (ecofolk#1426 §B), but with this on, accounts:signUp stays open to anyone with the web API key.
+variable "email_password_enabled" {
+  type        = bool
+  default     = false
+  description = "Whether email and password sign-in is enabled on the project. Default false: the identity model is the OAuth providers (ecofolk#1426 §D), and an enabled project accepts sign-ups from anyone holding the public web API key."
+}
+
 # null means the spec default: ["localhost", var.web_host].
 variable "authorized_domains" {
   type        = list(string)

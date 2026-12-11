@@ -420,7 +420,8 @@ module "secrets" {
   depends_on = [module.project]
 }
 
-# Firebase Auth / Identity Platform config (issue #20): email + password on, no anonymous, no IdP
+# Firebase Auth / Identity Platform config (issue #20): email + password OFF (the module's default, not overridden
+# here: ecofolk-infra#221, ecofolk#1426 §D; tests/auth_email.tftest.hcl), no anonymous, no IdP
 # configs (OAuth providers are local follow-up L-AUTH). depends_on so identitytoolkit is enabled first.
 # web_host falls back to the Hosting site's <site>.web.app (#22) while var.web_host is unset.
 module "auth" {

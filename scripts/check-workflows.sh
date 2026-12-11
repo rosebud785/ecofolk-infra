@@ -36,7 +36,7 @@
 #        appears, a reviewed guard change admits exactly ${{ secrets.GITHUB_TOKEN }} and ${{ github.token }}
 #        as a third value class (not a path, not a target); the dev proof still applies to every other value.
 #      - on a capable step or action, every `env:` key (step, job, job `container:`, workflow) in the tool's own redirect family,
-#        TF_CLI_ARGS, TF_CLI_ARGS_*, TERRAGRUNT_* and TG_*, must be a literal dev path or a plain non-path
+#        TF_CLI_ARGS, TF_CLI_ARGS_*, TERRAGRUNT_* and TG_* (matched case-insensitively, #199), must be a literal dev path or a plain non-path
 #        literal (as in (b); no expression, no env indirection): `-no-color` passes, `-chdir=environments/prod`
 #        and `TERRAGRUNT_WORKING_DIR: ${{ vars.X }}` fail (#195).
 #      - each capable segment's directory comes from its `-chdir=`, else the step's `working-directory`, else

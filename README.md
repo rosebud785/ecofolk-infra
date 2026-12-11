@@ -16,6 +16,7 @@ modules/cloudsql/    reusable: Cloud SQL Postgres 16, private IP only, backups o
 modules/sql_database/ reusable: one env's own database (ecofolk_qa) on an existing instance; user name only, no user (#13)
 modules/cloudrun_api/ reusable: the API on Cloud Run v2, scale-to-zero, Direct VPC egress (#19)
 modules/auth/        reusable: Firebase Auth config, email + password on, no IdP secrets (#20)
+modules/dev_archive_bucket/ reusable: prod bucket for the encrypted dev backup, 90-day unlocked retention (infra#223)
 modules/media_bucket/ reusable: private GCS media bucket, Montréal, abort-multipart lifecycle only (#21)
 modules/monitoring/  reusable: alerts on API 5xx rate, DB connection and media write failures; channels by ID only (#24); HTTPS uptime checks on API /health and web root (#5);
                      one dashboard, JSON in dashboards/ecofolk.json (#6)

@@ -357,6 +357,16 @@ module "monitoring" {
   depends_on = [module.project]
 }
 
+# The encrypted backup of dev's user data, taken at the cutover (ecofolk-infra#223, ecofolk#1508). Bucket only:
+# no IAM, 90-day unlocked retention, deleted at day 91.
+module "dev_archive_bucket" {
+  source     = "../../modules/dev_archive_bucket"
+  project_id = local.project_id
+  env        = "prod"
+
+  depends_on = [module.project]
+}
+
 output "auth_domain" {
   value       = module.auth.auth_domain
   description = "Firebase auth domain for the prod web build's config."
@@ -408,6 +418,7 @@ output "resource_names" {
     module.secrets.resource_names,
     module.auth.resource_names,
     module.media_bucket.resource_names,
+    module.dev_archive_bucket.resource_names,
     module.web_hosting.resource_names,
     module.monitoring.resource_names,
   )

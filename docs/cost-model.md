@@ -158,7 +158,7 @@ Every number above comes from one of these. Each one is also on its line in the 
     notifies no channel (#90), and channels cost nothing either way. The dashboard (#6) is free.
 13. **Scheduler:** one job for #2, one for #17, and two for C14 (#14, stop and start). That is 2 jobs
     without C14 and 4 with it. A paused job still counts.
-14. **Identity Platform:** OAuth providers only (email and password is off by default, #221), as `modules/auth` configures it, so each user is a
+14. **Identity Platform:** Google provider sign-in only (email and password is off by default, #221), as `modules/auth` configures it, so each user is a
     Tier 1 MAU. Anonymous sign-in is off. No phone, SMS or MFA, which bill per message.
 15. **GCS media bucket (#21)**, as `modules/media_bucket` configures it: Standard class, regional
     NORTHAMERICA-NORTHEAST1, uniform access, no versioning, one AbortIncompleteMultipartUpload rule

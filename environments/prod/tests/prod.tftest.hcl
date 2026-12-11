@@ -231,6 +231,40 @@ run "prod_invite_job_runs_the_invite_entry" {
   }
 }
 
+# ecofolk-infra#221 (Architect, 2026-12-11): email and password sign-in is OFF on prod, by the module's default, so the first
+# apply creates it closed and no console toggle is ever needed. The environment must not override the default.
+run "prod_email_sign_in_is_off" {
+  command = plan
+
+  assert {
+    condition     = module.auth.email_password_enabled == false
+    error_message = "prod's email and password sign-in must be OFF (ecofolk-infra#221): it is the module default and the environment must not override it"
+  }
+}
+
+run "prod_does_not_override_the_email_default" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "auth"
+  }
+
+  assert {
+    condition     = output.source == "../../modules/auth"
+    error_message = "the module \"auth\" call was not found in environments/prod/main.tf, so the override check proves nothing"
+  }
+
+  assert {
+    condition     = length(regexall("email_password_enabled", output.body)) == 0
+    error_message = "environments/prod must not set email_password_enabled on module.auth: the secure default is the value (ecofolk-infra#221)"
+  }
+}
+
 # ecofolk-infra#179: the app registers /internal/sync-noaa-weather only when NOAA_CDO_TOKEN is set, so the prod job and
 # the prod API's mapping land together or not at all. Removing either one fails here.
 # KEEP THIS RUN LAST: it is the only apply, and a later run would see its state instead of the file's overrides.

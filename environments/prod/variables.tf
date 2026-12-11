@@ -53,3 +53,44 @@ variable "media_write_failure_log_filter" {
   type        = string
   description = "Cloud Logging filter matching one entry per failed media write by the API. Supplied by L-ALERT."
 }
+
+# ecofolk-infra#246, stage 2 (P11b). The default keeps the first apply (P11) free of secret refs: the containers
+# are created in that apply, with no version and no accessor yet.
+variable "api_secret_names" {
+  type        = list(string)
+  default     = []
+  description = "Secrets mapped on the API service and check-config job at version latest. List a name only once its prod version exists (ecofolk#936) and the runtime SA holds secretAccessor on it (ecofolk#890)."
+
+  validation {
+    condition     = length(setsubtract(var.api_secret_names, ["POSTGRES_PASSWORD", "POSTGRES_INGEST_PASSWORD", "NOAA_CDO_TOKEN"])) == 0
+    error_message = "api_secret_names may hold only POSTGRES_PASSWORD, POSTGRES_INGEST_PASSWORD and NOAA_CDO_TOKEN."
+  }
+
+  validation {
+    condition     = length(var.api_secret_names) == 0 || (var.contact_url != null && var.nominatim_base_url != null)
+    error_message = "set contact_url and nominatim_base_url (ecofolk#400) before listing any secret: the real API refuses to boot in production without them."
+  }
+}
+
+# Both are Andy's (ecofolk#400). The shapes are the app's own (packages/api/src/config.ts).
+variable "contact_url" {
+  type        = string
+  default     = null
+  description = "The API's CONTACT_URL: how third parties (iNaturalist, Nominatim) reach the operator. Null leaves it unset."
+
+  validation {
+    condition     = var.contact_url == null || can(regex("^(https?://\\S+|mailto:\\S+)$", var.contact_url))
+    error_message = "contact_url must be an http(s) URL or a mailto: address."
+  }
+}
+
+variable "nominatim_base_url" {
+  type        = string
+  default     = null
+  description = "The API's NOMINATIM_BASE_URL, the reverse-geocode provider. Null leaves it unset."
+
+  validation {
+    condition     = var.nominatim_base_url == null || can(regex("^https?://\\S+$", var.nominatim_base_url))
+    error_message = "nominatim_base_url must be an http(s) URL."
+  }
+}

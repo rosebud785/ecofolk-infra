@@ -43,7 +43,7 @@ name: Deploy app (session-triggered)
 # Environment VARIABLES (non-secret, one set per environment; any missing one is a named failure):
 #   GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_DEPLOY_SA (the ecofolk-deploy SA email), GCP_REGION,
 #   AR_REPO (default ecofolk), API_SERVICE (default ecofolk-api), MIGRATE_JOB (default ecofolk-migrate),
-#   CHECK_CONFIG_JOB (default ecofolk-check-config), HOSTING_SITE (required for prod; dev uses firebase.json's)
+#   CHECK_CONFIG_JOB (default ecofolk-check-config), INVITE_JOB (default ecofolk-invite), HOSTING_SITE (required for prod; dev uses firebase.json's)
 # Environment SECRET: ECOFOLK_READ_TOKEN, a fine-grained token on rosebud785/ecofolk only: Contents, Pull requests,
 #   Administration and Actions, all read; Metadata is automatic. Administration is only to READ main's required status
 #   checks; Actions is to read the workflow runs and jobs that satisfied them.
@@ -369,6 +369,7 @@ jobs:
       SERVICE: ${{ vars.API_SERVICE || 'ecofolk-api' }}
       MIGRATE_JOB: ${{ vars.MIGRATE_JOB || 'ecofolk-migrate' }}
       CHECK_JOB: ${{ vars.CHECK_CONFIG_JOB || 'ecofolk-check-config' }}
+      INVITE_JOB: ${{ vars.INVITE_JOB || 'ecofolk-invite' }}
     steps:
       # The Dockerfile lives in the private repo, so the image is built here (see the header for why not in build).
       - name: Check out ecofolk at the sha
@@ -565,3 +566,13 @@ jobs:
           curl -fsS --max-time 20 "$URL/version" | grep -q "\"sha\" *: *\"$SHA\"" || fail "/version does not report $SHA"
           curl -fsS --max-time 20 "https://$SITE.web.app/" | grep -q 'id="root"' || fail "web site $SITE does not serve its root"
           echo "deployed. env=$ENV_NAME revision=$REVISION image=$DIGEST sha=$SHA (previous: ${PREV_REVISION:-none})"
+
+      # ecofolk-infra#218 (row B2, ecofolk#1416): keep the invite job on the deployed image. UPDATE ONLY, NEVER EXECUTE:
+      # the job takes its address list as an override at run time, and a deploy has none to give. Last step, so a failure
+      # here cannot skip web or smoke; the API deploy has already happened by then. The ecofolk-deploy SA needs
+      # roles/run.developer on this one job (runbook §11, row C); without it this step 403s.
+      - name: Point the invite job at the image (update only, never executed)
+        run: |
+          gcloud run jobs update "$INVITE_JOB" --image "$IMAGE@$DIGEST" --region "$REGION" --project "$PROJECT" --quiet \
+            || { echo "::error::the API, web and smoke are DONE, but job $INVITE_JOB is still on its previous image (could not update it to $DIGEST); the next invite run uses old code. Check ecofolk-deploy has roles/run.developer on the job, then re-run this deploy"; exit 1; }
+          echo "job $INVITE_JOB now on $DIGEST (not executed)"

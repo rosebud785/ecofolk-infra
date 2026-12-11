@@ -231,6 +231,40 @@ run "prod_invite_job_runs_the_invite_entry" {
   }
 }
 
+# ecofolk-infra#221 (Architect, 2026-12-11): email and password sign-in is OFF on prod, by the module's default, so the first
+# apply creates it closed and no console toggle is ever needed. The environment must not override the default.
+run "prod_email_sign_in_is_off" {
+  command = plan
+
+  assert {
+    condition     = module.auth.email_password_enabled == false
+    error_message = "prod's email and password sign-in must be OFF (ecofolk-infra#221): it is the module default and the environment must not override it"
+  }
+}
+
+run "prod_does_not_override_the_email_default" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "auth"
+  }
+
+  assert {
+    condition     = output.source == "../../modules/auth"
+    error_message = "the module \"auth\" call was not found in environments/prod/main.tf, so the override check proves nothing"
+  }
+
+  assert {
+    condition     = length(regexall("email_password_enabled", output.body)) == 0
+    error_message = "environments/prod must not set email_password_enabled on module.auth: the secure default is the value (ecofolk-infra#221)"
+  }
+}
+
 # ecofolk-infra#246, stage 1 (P11): with the default inputs nothing references a secret or an operator value, and the
 # check-config job runs with exactly what the API service runs with (dev's check_config_job.tftest.hcl assertions).
 run "stage_1_defaults_map_no_secret_and_the_check_job_matches" {

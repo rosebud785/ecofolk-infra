@@ -1,5 +1,5 @@
-# Issue #20 AC (with the 2026-10-11 Architect correction): with a mock provider (no credentials, no GCP),
-# assert the config exists, email sign-in is ENABLED with password_required = true, anonymous sign-in is
+# Issue #20 AC (email sign-in is now off by default, ecofolk-infra#221): with a mock provider (no credentials, no GCP),
+# assert the config exists, email sign-in follows var.email_password_enabled, anonymous sign-in is
 # off and anonymous users are auto-deleted, and no *_idp_config resource appears in the module.
 mock_provider "google" {}
 
@@ -17,17 +17,37 @@ run "config_exists_on_the_given_project" {
   }
 }
 
-run "email_sign_in_is_enabled_with_a_password" {
+# ecofolk-infra#221 (Architect, 2026-12-11) replaces #20's correction: email and password is OFF unless a caller turns it on,
+# because an enabled project accepts accounts:signUp from anyone holding the public web API key.
+run "email_sign_in_is_off_by_default" {
   command = plan
 
   assert {
-    condition     = google_identity_platform_config.auth.sign_in[0].email[0].enabled == true
-    error_message = "email sign-in must be ENABLED (Architect correction on #20: email + password is the identity model)"
+    condition     = google_identity_platform_config.auth.sign_in[0].email[0].enabled == false
+    error_message = "email sign-in must be OFF by default (ecofolk-infra#221)"
+  }
+
+  assert {
+    condition     = output.email_password_enabled == false
+    error_message = "the module must report email sign-in as off by default, for the environments' tests"
   }
 
   assert {
     condition     = google_identity_platform_config.auth.sign_in[0].email[0].password_required == true
-    error_message = "email sign-in must require a password"
+    error_message = "email sign-in must require a password if it is ever enabled"
+  }
+}
+
+run "email_sign_in_follows_the_variable" {
+  command = plan
+
+  variables {
+    email_password_enabled = true
+  }
+
+  assert {
+    condition     = google_identity_platform_config.auth.sign_in[0].email[0].enabled == true && output.email_password_enabled == true
+    error_message = "email sign-in must follow var.email_password_enabled when a caller sets it"
   }
 }
 

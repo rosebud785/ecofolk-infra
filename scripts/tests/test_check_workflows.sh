@@ -1517,6 +1517,113 @@ stepcase env9_not_capable_step_unaffected pass '      - run: echo hi
 stepcase env10_unrelated_key_ok pass '      - run: terraform -chdir=environments/dev plan
         env:
           TF_VAR_name: ${{ vars.X }}'
+# ecofolk-infra#242: an `env:` that is not a literal mapping proves nothing on a capable step.
+run_case env19_step_env_expression fail 'step-level .env:. is an expression' env19_step_env_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+        env: \${{ fromJSON(vars.E) }}
+EOF2
+run_case env20_job_env_expression fail 'job-level .env:. is an expression' env20_job_env_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    env: \${{ fromJSON(vars.E) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case env21_container_env_expression fail 'job container-level .env:. is an expression' env21_container_env_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      env: \${{ fromJSON(vars.E) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case env22_workflow_env_expression fail 'workflow-level .env:. is an expression' env22_workflow_env_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env: \${{ fromJSON(vars.E) }}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case env23_not_capable_env_expression pass '-' env23_not_capable_env_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    env: \${{ fromJSON(vars.E) }}
+    steps:
+      - run: echo hi
+EOF2
+run_case env24_with_expression fail 'does not prove an environments/dev target' env24_with_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: gruntwork-io/terragrunt-action@$SHA
+        with: \${{ fromJSON(vars.W) }}
+EOF2
+run_case env25_container_whole_expression fail 'job container-level .container:. is an expression' env25_container_whole_expression.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container: \${{ fromJSON(vars.C) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case env26_container_plain_image pass '-' env26_container_plain_image.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container: node:22
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
 run_case env11_job_level fail 'does not prove an environments/dev target' envjob.yml <<EOF2
 on:
   push:

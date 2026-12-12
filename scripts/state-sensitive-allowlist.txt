@@ -1,0 +1,5 @@
+# Sensitive values the Terraform state is expected to hold (ecofolk-infra#255), one `address attribute-path` per line,
+# exactly as scripts/check-state-sensitive.sh prints them. Adding a line needs ARCHITECT APPROVED.
+
+# The database's CA certificate: public (a certificate, never a key); the provider marks it sensitive.
+module.cloudsql.google_sql_database_instance.postgres server_ca_cert

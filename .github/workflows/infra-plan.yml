@@ -203,6 +203,18 @@ jobs:
         working-directory: pr/${{ env.TF_DIR }}
         run: terraform init -input=false -lockfile=readonly -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
 
+      # ecofolk-infra#255 (Architect ruling c7655711827): a sensitive value in state that main's allowlist does not
+      # name fails the job before the plan. Addresses and attribute paths only; the JSON goes through a pipe, never
+      # a file. `shell: bash` is for pipefail: a failed `show` must not read as a clean state. Its stderr is
+      # dropped because a state-decoding error can quote what it read. Script and allowlist are main's.
+      - name: Check the state for unexpected sensitive values
+        if: steps.static.outputs.refused == 'false'
+        working-directory: pr/${{ env.TF_DIR }}
+        shell: bash
+        run: |
+          terraform show -json -no-color 2>/dev/null |
+            bash "$GITHUB_WORKSPACE/trusted/scripts/check-state-sensitive.sh" "$GITHUB_WORKSPACE/trusted/scripts/state-sensitive-allowlist.txt"
+
       # -lock=false: tf-plan cannot write the state lock, and a plan must never block an apply. exit 1 = error,
       # 0 = no changes, 2 = changes (both are a plan to show).
       - name: Plan

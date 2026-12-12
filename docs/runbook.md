@@ -900,7 +900,7 @@ existing gate already refuses any change; that behaviour is kept.
 
 **Sensitive values in state (#255).** Before each plan, `scripts/check-state-sensitive.sh` reads the dev state through a
 pipe and fails the job on any sensitive value that `scripts/state-sensitive-allowlist.txt` does not name. It prints
-addresses and attribute paths only. A red run here posts no plan record, so the apply on merge refuses until it is
+addresses, attribute paths and environment variable names only. A red run here posts no plan record, so the apply on merge refuses until it is
 resolved: take the names to the Architect. Do not add an allowlist line without that ruling.
 
 **Variables.** One new repo variable: `GCP_PLAN_SA` (the `tf-plan` SA email). It reuses `GCP_PROJECT_ID`,

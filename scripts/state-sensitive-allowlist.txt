@@ -6,3 +6,10 @@ module.cloudsql.google_sql_database_instance.postgres server_ca_cert
 
 # The browser sign-in key: sent to every visitor by design, not a secret; the provider marks it sensitive.
 module.auth.google_identity_platform_config.auth client[].api_key
+
+# The same public CA certificate as above, passed to the app and the jobs: our database output marks it sensitive
+# and the mark follows it. Only this one variable.
+module.check_config_job.google_cloud_run_v2_job.check_config template[].template[].containers[].env[POSTGRES_SSL_CA].value
+module.cloudrun_api.google_cloud_run_v2_service.api template[].containers[].env[POSTGRES_SSL_CA].value
+module.invite_job.google_cloud_run_v2_job.migrate template[].template[].containers[].env[POSTGRES_SSL_CA].value
+module.migrate_job.google_cloud_run_v2_job.migrate template[].template[].containers[].env[POSTGRES_SSL_CA].value

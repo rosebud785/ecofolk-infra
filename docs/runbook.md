@@ -1019,11 +1019,13 @@ Administrator's own home directory. Both are accepted under ecofolk#1496.
 **Performed 2026-12-07** (ecofolk#1500 c7499716204): count went from `total 1 used 1 unused 0` to
 `total 2 used 1 unused 1`.
 
-### 11.1 Grant or revoke moderator (ecofolk#1547)
+### 11.1 Grant or revoke a capability (ecofolk#1547, ecofolk#1618)
 
-Dev only; use on prod needs Andy's ruling first. Needs the image with this command deployed to dev (the Deployer
-confirms). Users are named by Human number; no address or name is entered or printed. Run in Cloud Shell, each command
-on one line, in this order, with the number in place of `<N>`.
+Dev only; use on prod needs Andy's ruling first. Needs the image with ecofolk#1619 deployed to dev (the Deployer
+confirms); before that, only `moderator` works. `<cap>` is `editor`, `reviewer` or `moderator`, the three capabilities;
+`content_admin` and `system_admin` are roles, not capabilities, and are refused (exit 2, nothing written). Users are
+named by Human number; no address or name is entered or printed. Run in Cloud Shell, each command on one line, in this
+order, with the capability in place of `<cap>` and the number in place of `<N>`.
 
 1. **List**, and confirm each number you are about to change is the expected account.
 
@@ -1032,14 +1034,14 @@ on one line, in this order, with the number in place of `<N>`.
    ```
 
 2. **Grant and/or revoke.** Run only what you need. For a hand-over, **grant first, then revoke**, so there is a
-   moderator whatever the revoke says. There is no database pre-read: a refused revoke writes nothing.
+   holder of the capability whatever the revoke says. There is no database pre-read: a refused revoke writes nothing.
 
    ```bash
-   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,grant,moderator,--human,<N>
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,grant,<cap>,--human,<N>
    ```
 
    ```bash
-   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,moderator,--human,<N>
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,<cap>,--human,<N>
    ```
 
 3. **List** again (step 1's command).
@@ -1050,16 +1052,16 @@ Each result is in that execution's log (put its name in place of `EXECUTION_NAME
 gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND labels.\"run.googleapis.com/execution_name\"=EXECUTION_NAME" --project=ecofolk-dev --freshness=1h --format="value(textPayload)"
 ```
 
-A change reads `Human<N>: moderator granted` or `Human<N>: moderator revoked`; `already moderator` and
-`not a moderator` mean nothing changed. Revoke refuses a user whose moderator comes from the legacy role or flag
-(`... comes from its legacy role; not changed`, exit 1), and `no such human: Human<N>` means the number is wrong.
+A change reads `Human<N>: <cap> granted` or `Human<N>: <cap> revoked`; `already <cap>` and `not a <cap>` (`not an
+editor`) mean nothing changed. Each change also writes one audit row (`account_actions`, action = the capability, no
+actor). Revoke refuses a user whose capability comes from the legacy role or flag, and says which
+(`Human<N>'s <cap> comes from its legacy role (<role>); not changed`, or `... legacy flag; not changed`, exit 1). A bad
+`<cap>` or number is a usage error (exit 2), and `no such human: Human<N>` means the number is wrong.
 
-**If a revoke is refused,** that user is still a moderator (`list` cannot predict this). Tell the Architect. Per the
-ruling on ecofolk#1547 (c7530809964):
+**If a revoke is refused,** that user still holds the capability (`list` cannot predict this). Tell the Architect. Per
+the ruling on ecofolk#1547 (c7530809964):
 
 - **Legacy flag** (`is_moderator`, role not `content_admin`): a `--legacy` option on revoke is built as a follow-up. It
   does not exist yet.
-- **Role `content_admin`:** no CLI change. Removing it also removes editor and reviewer, so it goes to Andy through the
-  SME.
-
-The current refusal message does not say which of the two it is.
+- **A legacy role** (`editor`, `content_admin`): no CLI change. Removing it changes the role, and for `content_admin`
+  also removes editor, reviewer and moderator, so it goes to Andy through the SME.

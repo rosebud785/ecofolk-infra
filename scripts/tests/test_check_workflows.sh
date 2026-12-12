@@ -170,6 +170,34 @@ jobs:
       - uses: actions/checkout@$SHA
 EOF2
 
+# ecofolk-infra#256: the negative probe is allowlisted by that exact name, and no look-alike.
+run_case rule2_wif_probe_dispatch_on_main_ok pass - wif-probe.yml <<EOF2
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  a:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - run: echo probe
+EOF2
+run_case rule2_wif_probe_like_name_outside_allowlist fail 'outside the allowlist' wif-probe-2.yml <<EOF2
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  a:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - run: echo probe
+EOF2
+
 # The same trigger on a not-allowlisted name is still refused (the allowlist, not the trigger, is the first gate).
 run_case rule2_plan_like_name_outside_allowlist fail 'outside the allowlist' infra-plan-extra.yml <<EOF2
 on:

@@ -11,6 +11,7 @@
 # Wired (Architect SPEC OK on #143, 2026-11-02), the modules added since #12, mirroring dev's calls:
 # migrate_job (#140, ecofolk#1169), secrets (#32, container names only), web_hosting (#22), idle_sit_sweep
 # (#17, ecofolk#460) and sync_usgs_water (#98), both schedulers inside the #99 America/Chicago window rule.
+# check_config_job (#246), mirroring dev's call, with the API's env and secret refs from one shared local.
 # Dev-only modules are deliberately NOT here: sql_off_hours (#14) and billing_killswitch (#15) refuse a
 # *-prod project.
 #
@@ -100,6 +101,45 @@ module "artifact_registry" {
   depends_on = [module.project]
 }
 
+# ecofolk-infra#246: the API service's runtime env, secret refs and service account, ONE source for both
+# module.cloudrun_api and module.check_config_job, as in dev (#169). tests/prod.tftest.hcl fails if they diverge.
+locals {
+  # A literal, not module.cloudrun_api.name: api_base_url is part of that module's env, so reading it back would be
+  # a cycle.
+  api_service_name          = "ecofolk-api"
+  api_service_account_email = "${var.api_service_account_id}@${local.project_id}.iam.gserviceaccount.com"
+
+  # CONTACT_URL and NOMINATIM_BASE_URL are the operator's (ecofolk#400): left out of the map while null, never "".
+  # The placeholder image ignores env; the real API refuses to boot without them, so api_secret_names (stage 2,
+  # P11b) can't be non-empty before both are set (variables.tf).
+  api_env_vars = merge(
+    local.postgres_tls_env,
+    {
+      for name, value in {
+        CONTACT_URL        = var.contact_url
+        NOMINATIM_BASE_URL = var.nominatim_base_url
+      } : name => value if value != null
+    },
+    {
+      INTERNAL_AUDIENCE_BASE = local.api_base_url
+      INTERNAL_INVOKER_EMAIL = var.sweep_invoker_service_account_email
+      FIREBASE_PROJECT_ID    = local.project_id # the default (demo-ecofolk) would 401 every token, silently
+      STORAGE_BACKEND        = "gcs"
+      GCS_BUCKET             = module.media_bucket.bucket_name
+      POSTGRES_HOST          = module.cloudsql.private_ip_address
+      POSTGRES_PORT          = "5432" # the code default is 5440 (the local dev stack's)
+      POSTGRES_USER          = "ecofolk"
+      POSTGRES_DB            = module.cloudsql.database_name
+    },
+  )
+
+  # Secret Manager refs at "latest". Empty until P18 (docs/go-live-checklist.md): a ref to a secret with no enabled
+  # version, or one the runtime SA can't access, fails the revision's readiness and ends the apply red.
+  api_secret_env = {
+    for name in var.api_secret_names : name => module.secrets.secret_ids[name]
+  }
+}
+
 # The API on Cloud Run v2, scale-to-zero (ef#400, #19). max_instance_count stays the module default (3),
 # inside C7's prod cap of 5. network/subnetwork are the .id, not the self-link (#45).
 #
@@ -117,19 +157,36 @@ module "cloudrun_api" {
   project_id      = local.project_id
   env             = "prod"
   region          = module.project.region
-  service_account = "${var.api_service_account_id}@${local.project_id}.iam.gserviceaccount.com"
+  name            = local.api_service_name
+  service_account = local.api_service_account_email
   network         = module.network.network_id
   subnetwork      = module.network.subnet_id
-  env_vars        = local.postgres_tls_env
-
-  # ecofolk-infra#179: NOAA_CDO_TOKEN by reference at "latest" (the app registers sync-noaa-weather only when it is
-  # set). BEFORE the first prod apply that carries this: the prod secret needs an enabled version (ecofolk#936) and
-  # the runtime SA secretAccessor on it (ecofolk#890), or the revision fails readiness (docs/go-live-checklist.md P18).
-  secret_env = {
-    NOAA_CDO_TOKEN = module.secrets.secret_ids["NOAA_CDO_TOKEN"]
-  }
+  env_vars        = local.api_env_vars
+  secret_env      = local.api_secret_env
 
   depends_on = [module.project, module.network]
+}
+
+# Pre-deploy config check (ecofolk-infra#169, #246): the ecofolk-check-config job deploy-app.yml updates and runs
+# before the migrate job and the API deploy. It runs as the API's service account with the API's env and secret
+# refs, over the same egress.
+#
+# LOCAL FOLLOW-UP (ecofolk-infra#246, L-RUN): after P11b, roles/run.developer for ecofolk-deploy on THIS JOB ONLY,
+# never project-wide, and roles/iam.serviceAccountUser for it on the API runtime SA. IAM is not managed in this
+# public repo.
+module "check_config_job" {
+  source          = "../../modules/check_config_job"
+  project_id      = local.project_id
+  env             = "prod"
+  region          = module.project.region
+  service_account = local.api_service_account_email
+  network         = module.network.network_id
+  subnetwork      = module.network.subnet_id
+
+  env_vars   = local.api_env_vars
+  secret_env = local.api_secret_env
+
+  depends_on = [module.project, module.network, module.cloudsql]
 }
 
 # The API's one base URL for the schedulers' api_url (so each job's uri AND OIDC audience), the same
@@ -141,7 +198,7 @@ data "google_project" "this" {
 }
 
 locals {
-  api_base_url = "https://${module.cloudrun_api.name}-${data.google_project.this.number}.${module.project.region}.run.app"
+  api_base_url = "https://${local.api_service_name}-${data.google_project.this.number}.${module.project.region}.run.app"
 }
 
 # Schema migrator (ecofolk#1169, #140; prod wiring #143): a Cloud Run Job on the API's image, mirroring dev's
@@ -236,8 +293,8 @@ module "sync_usgs_water" {
 
 # sync-inaturalist (30 5 * * *) and sync-soils (0 6 2 * *), the registry cadences verbatim, America/Chicago, outside the
 # #99 window (ecofolk-infra#174, ecofolk#1220). Same OIDC pattern and SAME invoker SA; no new SA, binding or actAs here.
-# sync-noaa-weather is below. The app registers that route only when NOAA_CDO_TOKEN is set, so the job and the
-# mapping on module.cloudrun_api stay together (ecofolk-infra#179; tests/prod.tftest.hcl).
+# sync-noaa-weather is below. The app registers that route only when NOAA_CDO_TOKEN is set, so the token must be in
+# var.api_secret_names before the first real deploy (P11b; ecofolk-infra#179, #246).
 module "sync_inaturalist" {
   source           = "../../modules/sync_inaturalist"
   project_id       = local.project_id
@@ -407,6 +464,7 @@ output "resource_names" {
     module.artifact_registry.resource_names,
     module.cloudsql.resource_names,
     module.cloudrun_api.resource_names,
+    module.check_config_job.resource_names,
     module.migrate_job.resource_names,
     module.invite_job.resource_names,
     module.idle_sit_sweep.resource_names,

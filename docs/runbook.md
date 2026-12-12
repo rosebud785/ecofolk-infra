@@ -172,8 +172,8 @@ GitHub identity that can read it (repo admin). Without one the script refuses by
    npm run smoke --workspace packages/scripts -- --api <api-url> --web <web-url> --expect-sha <sha>
    ```
 
-   It needs the smoke account (`SMOKE_EMAIL` + `SMOKE_PASSWORD` + `SMOKE_FIREBASE_API_KEY`, or
-   `SMOKE_ID_TOKEN`) in the environment. **Exit 0** all checks passed. **1** a check failed: roll back (§2),
+   It needs the smoke account's `SMOKE_ID_TOKEN` in the environment (the email/password sign-in mode was
+   removed in ecofolk#1667). **Exit 0** all checks passed. **1** a check failed: roll back (§2),
    because the new revision already holds 100% of traffic. **2** bad arguments or settings: nothing ran.
    A 409 on open-sit means the smoke account already has a sit open; the run refuses and touches nothing.
    Smoke-account provisioning is not written yet; until it is, this step cannot be run.

@@ -1564,6 +1564,65 @@ jobs:
       - run: terraform -chdir=environments/dev apply
 EOF2
 
+# ecofolk-infra#199: lowercase keys (Windows names are case-insensitive), and the mutants that survived #197's suite.
+run_case env14_lowercase_key_windows fail 'does not prove an environments/dev target' env14.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: windows-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+        env:
+          tf_cli_args: \${{ vars.X }}
+EOF2
+stepcase env15_lowercase_literal_flag_ok pass '      - run: terraform -chdir=environments/dev plan
+        env:
+          tf_cli_args: -no-color'
+# m8: the action check must read the JOB env.
+run_case env16_job_env_action fail 'does not prove an environments/dev target' env16.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    env:
+      TERRAGRUNT_WORKING_DIR: \${{ vars.X }}
+    steps:
+      - uses: gruntwork-io/terragrunt-action@$SHA
+        with:
+          tg_dir: environments/dev
+EOF2
+# m11: a redirect value gets no env indirection.
+stepcase env17_redirect_env_indirection fail "$TG_ACTION"'
+        env:
+          TG_WORKING_DIR: ${{ env.D }}' '  D: environments/dev'
+# m13: the action check must read `container.env`.
+run_case env18_container_env_action fail 'does not prove an environments/dev target' env18.yml <<EOF2
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      env:
+        TF_CLI_ARGS_apply: \${{ vars.X }}
+    steps:
+      - uses: gruntwork-io/terragrunt-action@$SHA
+        with:
+          tg_dir: environments/dev
+EOF2
+
 # The live workflows must pass (infra-apply.yml is job-level only and push-triggered).
 live=$(cd "$here/../.." && bash scripts/check-workflows.sh .github/workflows 2>&1) \
   && echo "ok   live_workflows_pass" || { echo "FAIL live_workflows_pass: $live"; failures=$((failures + 1)); }

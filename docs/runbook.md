@@ -747,6 +747,11 @@ grant `ecofolk-deploy` the custom role in section 8 (ecofolk-infra#173: `firebas
 `firebase.clients.list`), because the web key is read with `firebase apps:sdkconfig`. Then run the negative probes: a non-main ref, another
 workflow on main, and this workflow asking for `tf-apply` must each be REFUSED.
 
+**The probe workflow (#256).** `wif-probe.yml` is the "another workflow on main": `gh workflow run wif-probe.yml -R
+rosebud785/ecofolk-infra`. It first proves the pool sign-in works, then asks for `ecofolk-deploy` and for `tf-apply`, and
+is green only if Google refuses both with `IAM_PERMISSION_DENIED`. A red run is not a refusal until its error says why.
+It must pass before the first prod deploy. It probes dev's identities only.
+
 ---
 
 ## 8. Web config read for the deploy service account (ecofolk-infra#173)

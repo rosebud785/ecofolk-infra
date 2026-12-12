@@ -2,8 +2,11 @@
 
 ecofolk-infra#20 (BUILD_PLAN §11.4). Manages one project's `google_identity_platform_config`:
 
-- **email + password sign-in enabled** (`password_required = true`): the shipped identity model, and the
-  only kind the web app uses today (`signInWithEmailAndPassword`, `sendPasswordResetEmail`);
+- **email + password sign-in off by default** (`var.email_password_enabled`, ecofolk-infra#221, Architect 2026-12-11;
+  the identity model is the OAuth providers, ecofolk#1426 §D). With it on, Identity Platform accepts
+  `accounts:signUp` from anyone holding the public web API key, even though the API refuses those tokens, so no
+  environment sets it and Terraform, not a console toggle, owns the closed door (`password_required` stays true; it
+  only matters when enabled);
 - **no anonymous sign-in**, and `autodelete_anonymous_users = true`;
 - `authorized_domains` from a variable; the default is `localhost` plus `var.web_host`.
 
@@ -13,13 +16,13 @@ Wired into `environments/dev` only. Prod gets it through C12 (#12) at go-live.
 
 ## Sign-in providers
 
-OAuth providers are added **alongside** email/password, never instead of it. Each needs a client
+OAuth providers are the sign-in model (email/password is off, above). Each needs a client
 secret, and a secret in Terraform ends up in state and inputs, so **no IdP config resource lives in
 this repo**. The module's tests fail if one appears.
 
 | Provider | Where the secret lives | Who wires it | Status |
 | --- | --- | --- | --- |
-| Email / password | no secret | this module | **on** (dev) |
+| Email / password | no secret | this module | **off** (`var.email_password_enabled`, default false) |
 | Google | Secret Manager (OAuth client created in the console) | local session, L-AUTH: IdP config applied from a `local-only/` path or by hand | waiting on L-AUTH |
 | Apple | Secret Manager, once the account exists | local session, L-AUTH | waiting on the Apple developer account |
 | Facebook | Secret Manager, once the account exists | local session, L-AUTH | waiting on the Facebook developer account |
@@ -60,6 +63,7 @@ this repo**. The module's tests fail if one appears.
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | authorized_domains | Domains allowed for auth redirects and email action links. Default (null): localhost plus var.web_host. | `list(string)` | `null` | no |
+| email_password_enabled | Whether email and password sign-in is enabled on the project. Default false: the identity model is the OAuth providers (ecofolk#1426 §D), and an enabled project accepts sign-ups from anyone holding the public web API key. | `bool` | `false` | no |
 | project_id | GCP project id whose Firebase Auth / Identity Platform config this manages. | `string` | n/a | yes |
 | web_host | Bare hostname of the environment's web app (no scheme, no path). Added to the default authorized_domains. | `string` | `null` | no |
 
@@ -69,5 +73,6 @@ this repo**. The module's tests fail if one appears.
 |------|-------------|
 | auth_domain | The project's Firebase auth domain (<project>.firebaseapp.com), for the web build's Firebase config. |
 | authorized_domains | The authorized domains set on the config. |
+| email_password_enabled | Whether email and password sign-in is enabled on the config, for environments' tests (ecofolk-infra#221). |
 | resource_names | Every resource name this module sets, as <type>/<name> (#13's dev/qa collision test). |
 <!-- END_TF_DOCS -->

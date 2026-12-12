@@ -1,7 +1,9 @@
 # main.tf — Firebase Auth (Identity Platform) config for one project (ecofolk-infra#20, BUILD_PLAN §11.4).
 #
-# What is here: the project's google_identity_platform_config, with email + password sign-in ENABLED
-# (the shipped identity model, Architect correction on #20), anonymous sign-in left off, anonymous users
+# What is here: the project's google_identity_platform_config, with email + password sign-in OFF by default
+# (var.email_password_enabled, ecofolk-infra#221: the identity model is the OAuth providers, ecofolk#1426 §D; with
+# it enabled, Identity Platform accepts accounts:signUp from anyone holding the public web API key, so the default
+# is the closed door and Terraform owns it, not a console toggle), anonymous sign-in left off, anonymous users
 # auto-deleted, and the authorized domains from a variable.
 #
 # What is deliberately NOT here (Architect spec on #20):
@@ -26,7 +28,8 @@ resource "google_identity_platform_config" "auth" {
 
   sign_in {
     email {
-      enabled           = true
+      enabled = var.email_password_enabled
+      # Only matters while enabled.
       password_required = true
     }
     # No `anonymous` block: anonymous sign-in stays off.

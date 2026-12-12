@@ -18,6 +18,7 @@ updates:
       - /modules/check_config_job
       - /modules/cloudrun_api
       - /modules/cloudsql
+      - /modules/dev_archive_bucket
       - /modules/idle_sit_sweep
       - /modules/media_bucket
       - /modules/migrate_job

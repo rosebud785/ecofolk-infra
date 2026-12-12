@@ -407,7 +407,8 @@ SETUP_ONLY_ACTIONS = frozenset({"hashicorp/setup-terraform", "opentofu/setup-ope
 
 
 # The tool's own env vars can redirect it past the proven directory (ecofolk-infra#195, Architect c7113327974).
-REDIRECT_ENV = re.compile(r"TF_CLI_ARGS(?:_.*)?|TERRAGRUNT_.*|TG_.*", re.DOTALL)
+# Case-insensitive (#199): Windows environment names are, so `tf_cli_args` reaches terraform there.
+REDIRECT_ENV = re.compile(r"TF_CLI_ARGS(?:_.*)?|TERRAGRUNT_.*|TG_.*", re.DOTALL | re.IGNORECASE)
 
 
 def _redirect_env_ok(nodes: list[yaml.Node], loader: yaml.SafeLoader) -> bool:

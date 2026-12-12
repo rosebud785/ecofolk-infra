@@ -52,6 +52,30 @@ case_ a_nested_module_is_read 1 'module.a.module.b.c.d s' "$nested"
 top='{"format_version":"1.0","values":{"outputs":{"tok":{"sensitive":true,"value":"MADEUP"},"url":{"sensitive":false,"value":"u"}},"root_module":{"resources":['"$user"']}}}'
 case_ a_sensitive_root_output_fails 1 'output tok' "$top"
 
+# --- environment variables are named, so the allowlist can name one (infra#162) ------------------------------------
+svc() { # <address> <env values json> <env sensitive_values json>
+  printf '{"address":"%s","values":{"template":[{"containers":[{"env":%s}]}]},"sensitive_values":{"template":[{"containers":[{"env":%s}]}]}}' "$1" "$2" "$3"
+}
+api=module.cloudrun_api.google_cloud_run_v2_service.api
+envp='template[].containers[].env'
+ca='{"name":"POSTGRES_SSL_CA","value":"MADEUP-CA"}'
+plain='{"name":"LOG_LEVEL","value":"info"}'
+case_ the_certificate_variable_is_allowed 0 "allowed: $api $envp[POSTGRES_SSL_CA].value" \
+  "$(state "$(svc "$api" "[$plain,$ca]" '[{},{"value":true}]')")"
+second='{"name":"DB_PASSWORD","value":"MADEUP"}'
+case_ a_second_sensitive_variable_fails_by_name 1 "unexpected sensitive value in state: $api $envp[DB_PASSWORD].value" \
+  "$(state "$(svc "$api" "[$ca,$second]" '[{"value":true},{"value":true}]')")"
+case_ the_certificate_at_an_unlisted_address_fails 1 "module.other.google_cloud_run_v2_service.api $envp[POSTGRES_SSL_CA].value" \
+  "$(state "$(svc module.other.google_cloud_run_v2_service.api "[$ca]" '[{"value":true}]')")"
+for name in 'postgres_ssl_ca' 'MADEUP-NAME' 'POSTGRES_SSL_CA\n' '1X' ''; do
+  odd="$(printf '[{"name":"%s","value":"MADEUP"}]' "$name")"
+  case_ "an_odd_name_stays_hidden:$name" 1 "$api $envp[].value" "$(state "$(svc "$api" "$odd" '[{"value":true}]')")"
+done
+case_ a_sensitive_name_stays_hidden 1 "$api $envp[].value" \
+  "$(state "$(svc "$api" '[{"name":"MADEUP_SECRET_NAME","value":"MADEUP"}]' '[{"name":true,"value":true}]')")"
+case_ a_whole_sensitive_env_list_fails 1 "unexpected sensitive value in state: $api $envp" \
+  "$(state "$(svc "$api" "[$ca]" 'true')")"
+
 # --- the state cannot be read: never a pass ------------------------------------------------------------------------
 case_ broken_json_fails 2 'could not read or parse' '{"format_version":"1.0","values":{"root_module":{"MADEUP'
 case_ no_input_fails 2 'could not read or parse' ''

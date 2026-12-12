@@ -30,8 +30,13 @@ case_() { # <name> <want rc> <want text> <stdin>
 case_ clean_state_passes 0 'ok (2 resource(s))' "$(state "$db" "$user")"
 case_ the_ca_certificate_is_allowed 0 'allowed: module.cloudsql.google_sql_database_instance.postgres server_ca_cert' "$(state "$db")"
 
-leak='{"address":"module.auth.google_identity_platform_config.auth","values":{"client":[{"api_key":"MADEUP-KEY","x":"y"}]},"sensitive_values":{"client":[{"api_key":true}]}}'
-case_ an_unlisted_value_fails 1 'module.auth.google_identity_platform_config.auth client[].api_key' "$(state "$db" "$leak")"
+leak='{"address":"module.monitoring.google_monitoring_uptime_check_config.api","values":{"http_check":[{"auth_info":[{"password":"MADEUP-PW","username":"u"}]}]},"sensitive_values":{"http_check":[{"auth_info":[{"password":true}]}]}}'
+case_ an_unlisted_value_fails 1 'google_monitoring_uptime_check_config.api http_check[].auth_info[].password' "$(state "$db" "$leak")"
+
+key='{"address":"module.auth.google_identity_platform_config.auth","values":{"client":[{"api_key":"MADEUP-KEY","x":"y"}]},"sensitive_values":{"client":[{"api_key":true}]}}'
+case_ the_browser_sign_in_key_is_allowed 0 'allowed: module.auth.google_identity_platform_config.auth client[].api_key' "$(state "$db" "$key")"
+elsewhere="${key/module.auth./module.other.}"
+case_ the_same_key_at_another_address_fails 1 'unexpected sensitive value in state: module.other.google_identity_platform_config.auth client[].api_key' "$(state "$db" "$elsewhere")"
 
 set_pw="${user/\"password\":null/\"password\":\"MADEUP-PW\"}"
 case_ a_filled_password_fails 1 'google_sql_user.migrate[0] password' "$(state "$db" "$set_pw")"

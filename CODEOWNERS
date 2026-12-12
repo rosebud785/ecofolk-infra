@@ -24,3 +24,6 @@
 /scripts/check-plan-tree.jq  @rosebud785
 /scripts/fetch-hcl2json.sh  @rosebud785
 /scripts/tests/hcl/  @rosebud785
+/scripts/check-state-sensitive.sh  @rosebud785
+/scripts/state-sensitive-allowlist.txt  @rosebud785
+/scripts/tests/test_check_state_sensitive.sh  @rosebud785

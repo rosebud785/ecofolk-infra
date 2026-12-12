@@ -1,0 +1,8 @@
+# Sensitive values the Terraform state is expected to hold (ecofolk-infra#255), one `address attribute-path` per line,
+# exactly as scripts/check-state-sensitive.sh prints them. Adding a line needs ARCHITECT APPROVED.
+
+# The database's CA certificate: public (a certificate, never a key); the provider marks it sensitive.
+module.cloudsql.google_sql_database_instance.postgres server_ca_cert
+
+# The browser sign-in key: sent to every visitor by design, not a secret; the provider marks it sensitive.
+module.auth.google_identity_platform_config.auth client[].api_key

@@ -898,6 +898,11 @@ No record, a different tree or a different hash: the apply REFUSES, applies noth
 fresh `infra-plan.yml` dispatch on the PR's head, then a re-run of the apply. While `TF_APPLY_ENABLED` is not `true` the
 existing gate already refuses any change; that behaviour is kept.
 
+**Sensitive values in state (#255).** Before each plan, `scripts/check-state-sensitive.sh` reads the dev state through a
+pipe and fails the job on any sensitive value that `scripts/state-sensitive-allowlist.txt` does not name. It prints
+addresses and attribute paths only. A red run here posts no plan record, so the apply on merge refuses until it is
+resolved: take the names to the Architect. Do not add an allowlist line without that ruling.
+
 **Variables.** One new repo variable: `GCP_PLAN_SA` (the `tf-plan` SA email). It reuses `GCP_PROJECT_ID`,
 `GCP_WIF_PROVIDER`, `TF_STATE_BUCKET`, `ALERT_CHANNEL_IDS` and the two log-filter variables. Repository-level, because
 the plan job names no Environment (a read-only identity bound to a workflow file on `main`).

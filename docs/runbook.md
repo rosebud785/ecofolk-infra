@@ -142,6 +142,15 @@ GitHub identity that can read it (repo admin). Without one the script refuses by
    succeeded`, then `--check: stopping before any build or deploy`. Any `REFUSED:` line is the answer; fix it
    and re-run. Do not continue past a refusal.
 
+   **A head whose `PR-body-guards` run was cancelled is refused for good** (a PR body edit that lands at the
+   same time as a push cancels it, and a cancelled run never turns green). Recovery: re-run the cancelled
+   run on that head, then run the deploy again (ecofolk-infra#209).
+
+   ```bash
+   gh run list --repo rosebud785/ecofolk --commit <head sha>   # find the cancelled PR-body-guards run
+   gh run rerun <run id> --repo rosebud785/ecofolk
+   ```
+
 3. **Pre-flight the build host.** `--check` does not exercise `docker buildx`, and the real run builds with a
    throwaway, empty `DOCKER_CONFIG` that hides per-user plugins in `~/.docker/cli-plugins`. On a host whose
    only buildx lives there the build fails **after** the gate and **before** any push (it fails closed, but
@@ -151,8 +160,8 @@ GitHub identity that can read it (repo admin). Without one the script refuses by
    DOCKER_CONFIG="$(mktemp -d)" docker buildx version
    ```
 
-   **Expected:** a version line. Measured working on BigIron (system-wide buildx); **not measured in Cloud
-   Shell** *(unobserved)*. If it errors, the buildx plugin must be installed system-wide before the slot.
+   **Expected:** a version line. Measured working on the usual build host (system-wide buildx); **not
+   measured in Cloud Shell** *(unobserved)*. If it errors, the buildx plugin must be installed system-wide before the slot.
 
 4. **The real run:**
 

@@ -153,7 +153,11 @@ jobs:
       # hcl2json (HashiCorp hcl/v2, pinned by sha256 in scripts/fetch-hcl2json.sh) runs ONLY in CI (Architect, infra#162):
       # the rules are judged locally on committed JSON, and the steps below prove that JSON is what the real binary emits.
       - name: Fetch the pinned hcl2json (CI only)
-        run: echo "H2J_REAL=$(bash scripts/fetch-hcl2json.sh "$RUNNER_TEMP/h2j")" >> "$GITHUB_ENV"
+        # ecofolk-infra#204: assigned on its own line, so a failed download fails THIS step, not a later comparison.
+        run: |
+          p="$(bash scripts/fetch-hcl2json.sh "$RUNNER_TEMP/h2j")"
+          [ -x "$p" ] || { echo "::error::fetch-hcl2json.sh gave no executable"; exit 1; }
+          echo "H2J_REAL=$p" >> "$GITHUB_ENV"
       - name: check-plan-tree fixtures, on the REAL parser (answers recorded)
         env:
           H2J_RECORD: ${{ runner.temp }}/h2j-record

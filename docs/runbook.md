@@ -147,7 +147,9 @@ GitHub identity that can read it (repo admin). Without one the script refuses by
    run on that head, then run the deploy again (ecofolk-infra#209).
 
    ```bash
-   gh run list --repo rosebud785/ecofolk --commit <head sha>   # find the cancelled PR-body-guards run
+   # <head sha> is the PR's head, not the commit being deployed (that one lists nothing)
+   gh pr view <n> --repo rosebud785/ecofolk --json headRefOid
+   gh run list --repo rosebud785/ecofolk --commit <head sha>   # find the cancelled "PR body guards" run
    gh run rerun <run id> --repo rosebud785/ecofolk
    ```
 

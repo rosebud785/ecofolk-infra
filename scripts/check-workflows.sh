@@ -62,6 +62,10 @@
 #      non-directory redirect inside the proven dev directory (`TF_CLI_ARGS: -var-file=prod.tfvars`: what dev's
 #      config is fed is not this rule's subject). Defence in depth, same
 #      bar as #188: the obvious and idiomatic forms are caught, the rest is stated, not chased.
+#   6. has a mapping KEY containing `${{`, anywhere in the file, capable step or not (ecofolk-infra#254, Architect
+#      ruling): `${{ vars.K }}: ...` or `${{ insert }}: ...` can become any key, so the rules above would be judging
+#      a name they cannot read (`check-workflow-permissions.py`, on the composed YAML nodes; values, comments and
+#      `run:` text are not keys). Write the key out literally; a real need for one goes to the Architect.
 # Usage: check-workflows.sh [workflow-dir]   (default .github/workflows)
 # Surface path (CODEOWNERS): weakening this needs ARCHITECT APPROVED.
 set -euo pipefail

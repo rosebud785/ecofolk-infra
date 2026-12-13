@@ -18,6 +18,8 @@ The resolved `permissions` is checked at the workflow level and at every job:
 
 A file that does not parse FAILS the guard: an unreadable workflow is not a clean one.
 
+A mapping KEY holding `${{`, anywhere in any workflow, FAILS (#254): the key it becomes cannot be read.
+
 Rule 3 lives here too: in an UNTRUSTED workflow, ANY `secrets` identifier inside a `${{ }}` expression fails.
 
 Usage: check-workflow-permissions.py <allowlist,comma-separated> <file>...
@@ -89,6 +91,30 @@ def scalar_nodes(node: yaml.Node, skip_keys: tuple[str, ...] = ()) -> list[yaml.
                     walk(v)
 
     walk(node)
+    return out
+
+
+def expression_keys(root: yaml.Node) -> list[tuple[int, str]]:
+    """(1-based line, key text) for every mapping KEY holding `${{`, at any depth (#254). The guard reads keys as
+    plain text, so an expression key can hide any name (`TF_CLI_ARGS_plan`, `permissions`): refused file-wide, on
+    the composed nodes, so `${{` in a value, a comment or a `run:` script never counts."""
+    out: list[tuple[int, str]] = []
+    seen: set[int] = set()
+
+    def walk(n: yaml.Node) -> None:
+        if id(n) in seen:
+            return
+        seen.add(id(n))
+        if isinstance(n, yaml.SequenceNode):
+            for c in n.value:
+                walk(c)
+        elif isinstance(n, yaml.MappingNode):
+            for k, v in n.value:
+                out.extend((s.start_mark.line + 1, " ".join(s.value.split())) for s in scalar_nodes(k) if "${{" in s.value)
+                walk(k)
+                walk(v)
+
+    walk(root)
     return out
 
 
@@ -249,6 +275,8 @@ def check_file(path: str, allow: set[str]) -> list[str]:
             if root is None or not isinstance(root, yaml.MappingNode):
                 report(1, "workflow is not a YAML mapping (parse failure fails the guard)")
                 return out
+            for n, key in expression_keys(root):
+                report(n, f"mapping key '{key}' is an expression (#254); write the key out literally")
             on_pr = untrusted_trigger(root, loader, text)
             if on_pr:
                 for n in secrets_in_expressions(root):

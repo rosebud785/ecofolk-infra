@@ -1758,6 +1758,239 @@ jobs:
           tg_dir: environments/dev
 EOF2
 
+# ecofolk-infra#254: a mapping key that is an expression is refused anywhere in the file.
+run_case key_vars_step_env fail 'is an expression [(]#254[)]' key_vars_step_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+        env:
+          ${{ vars.K }}: ${{ vars.V }}
+EOF2
+run_case key_vars_job_env fail 'is an expression [(]#254[)]' key_vars_job_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    env:
+      ${{ vars.K }}: ${{ vars.V }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_vars_workflow_env fail 'is an expression [(]#254[)]' key_vars_workflow_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env:
+  ${{ vars.K }}: ${{ vars.V }}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_vars_container_env fail 'is an expression [(]#254[)]' key_vars_container_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: node:22
+      env:
+        ${{ vars.K }}: ${{ vars.V }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_insert_step_env fail 'is an expression [(]#254[)]' key_insert_step_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+        env:
+          ${{ insert }}: ${{ fromJSON(vars.E) }}
+EOF2
+run_case key_insert_job_env fail 'is an expression [(]#254[)]' key_insert_job_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    env:
+      ${{ insert }}: ${{ fromJSON(vars.E) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_insert_workflow_env fail 'is an expression [(]#254[)]' key_insert_workflow_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env:
+  ${{ insert }}: ${{ fromJSON(vars.E) }}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_insert_container_env fail 'is an expression [(]#254[)]' key_insert_container_env.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: node:22
+      env:
+        ${{ insert }}: ${{ fromJSON(vars.E) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_insert_in_step fail 'is an expression [(]#254[)]' key_insert_in_step.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+        ${{ insert }}: ${{ fromJSON(vars.E) }}
+EOF2
+run_case key_insert_in_job fail 'is an expression [(]#254[)]' key_insert_in_job.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    ${{ insert }}: ${{ fromJSON(vars.E) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_insert_in_container fail 'is an expression [(]#254[)]' key_insert_in_container.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    container:
+      image: node:22
+      ${{ insert }}: ${{ fromJSON(vars.E) }}
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_insert_in_defaults_run fail 'is an expression [(]#254[)]' key_insert_in_defaults_run.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+defaults:
+  run:
+    ${{ insert }}: ${{ fromJSON(vars.E) }}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+EOF2
+run_case key_quoted fail 'is an expression [(]#254[)]' key_quoted.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+        env:
+          "${{ vars.K }}": x
+EOF2
+run_case key_flow_mapping fail 'is an expression [(]#254[)]' key_flow_mapping.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform -chdir=environments/dev plan
+        env: { "${{ vars.K }}": x }
+EOF2
+run_case key_no_capable_step fail 'is an expression [(]#254[)]' key_no_capable_step.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+        env:
+          ${{ vars.K }}: x
+EOF2
+run_case key_expression_only_in_values_run_and_comments pass '-' key_expression_only_in_values_run_and_comments.yml <<'EOF2'
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env:
+  A: ${{ vars.V }}  # ${{ vars.K }}: not a key
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      # ${{ insert }}: ${{ vars.V }}
+      - run: |
+          echo "${{ github.sha }}: built"
+        env:
+          B: '${{ vars.K }}: x'
+EOF2
+
 # The live workflows must pass (infra-apply.yml is job-level only and push-triggered).
 live=$(cd "$here/../.." && bash scripts/check-workflows.sh .github/workflows 2>&1) \
   && echo "ok   live_workflows_pass" || { echo "FAIL live_workflows_pass: $live"; failures=$((failures + 1)); }

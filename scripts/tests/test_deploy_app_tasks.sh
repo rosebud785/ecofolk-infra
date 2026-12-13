@@ -86,5 +86,66 @@ if cmp -s "$work/digest.sh" "$work/digest-mutant.sh"; then bad "digest mutant: t
   if [ "$r" = 0 ]; then ok mutant_caught_any_child_accepted; else bad "digest mutant was NOT caught (it still refuses the differing child)"; fi
 fi
 
+# --- ecofolk-infra#218: the invite job is UPDATED to the pushed image and NEVER executed -----------------------------
+# A deploy has no address list to give, so any `jobs execute` on INVITE_JOB would be a run with nothing to do (or, worse,
+# with the job's stored configuration). Update only.
+step deploy 'Point the invite job' > "$work/invite.sh" || { echo "no deploy 'Point the invite job' step"; exit 1; }
+# Every step of the deploy job, not just this one: nothing may execute INVITE_JOB.
+python3 -I - "$wf" > "$work/deploy-runs.txt" <<'PYEOF'
+import sys, yaml
+doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+for s in doc["jobs"]["deploy"]["steps"]:
+    if "run" in s:
+        print(s["run"])
+PYEOF
+# The guard works on LOGICAL lines (backslash continuations joined), so `jobs execute \` + a next line cannot hide. Every
+# logical line that names the job (INVITE_JOB or the literal ecofolk-invite) must be EXACTLY the update command (flags
+# and all, so `--execute-now` on it is a mismatch) or an echo, and must contain no `execute` / `--wait` (which implies
+# execution). Prints the offending lines; rc 1 if any.
+invite_guard() { # <file with the deploy job's run blocks>
+  local want='gcloud run jobs update "$INVITE_JOB" --image "$IMAGE@$DIGEST" --region "$REGION" --project "$PROJECT" --quiet ||'
+  local bad_lines=0 line seen=0
+  while IFS= read -r line; do
+    seen=$((seen + 1))
+    line="$(printf '%s' "$line" | tr -s '[:space:]' ' ')"; line="${line# }"
+    if printf '%s\n' "$line" | grep -Eiq 'execute([^d]|$)|--wait'; then echo "EXECUTES: $line"; bad_lines=1; continue; fi
+    case "$line" in
+      "$want"*) ;;
+      'echo '*) ;;
+      *) echo "UNEXPECTED: $line"; bad_lines=1 ;;
+    esac
+  done < <(awk '{ if (sub(/\\$/, "")) { buf = buf $0; next } print buf $0; buf = "" } END { if (buf != "") print buf }' "$1" | grep -E 'INVITE_JOB|ecofolk-invite')
+  # Positive control: a guard that saw no invite line proves nothing (a broken join or grep would read as green).
+  [ "$seen" -gt 0 ] || { echo "NO INVITE LINE SEEN"; return 1; }
+  return "$bad_lines"
+}
+r=0; invite_guard "$work/deploy-runs.txt" > "$work/guard-out.txt" || r=$?
+if [ "$r" = 0 ] && [ -s "$work/guard-out.txt" ]; then bad "invite guard printed on a clean workflow: $(cat "$work/guard-out.txt")"; fi
+if [ "$r" = 0 ] && grep -q 'gcloud run jobs update "\$INVITE_JOB" --image "\$IMAGE@\$DIGEST"' "$work/deploy-runs.txt"; then ok invite_job_is_updated_to_the_pushed_digest_and_never_executed; else bad "invite_job_update_only (rc=$r): $(cat "$work/guard-out.txt")"; fi
+# Known-wrong fixtures, each made from the real run blocks: every one must go RED.
+guard_mutant() { # <name> <sed script applied to the real run blocks, or APPEND:<text>>
+  local f="$work/guard-$1.txt" r=0
+  case "$2" in
+    APPEND:*) { cat "$work/deploy-runs.txt"; printf '%s\n' "${2#APPEND:}"; } > "$f" ;;
+    *) sed -e "$2" "$work/deploy-runs.txt" > "$f" ;;
+  esac
+  if cmp -s "$f" "$work/deploy-runs.txt"; then bad "guard mutant $1: the edit changed nothing"; return; fi
+  invite_guard "$f" >/dev/null 2>&1 || r=$?
+  if [ "$r" = 1 ]; then ok "mutant_caught_$1"; else bad "guard mutant $1 was NOT caught"; fi
+}
+guard_mutant execute_via_variable   'APPEND:gcloud run jobs execute "$INVITE_JOB" --region "$REGION"'
+guard_mutant execute_now_flag       's/--project "\$PROJECT" --quiet \\$/--project "$PROJECT" --execute-now --quiet \\/'
+guard_mutant wait_flag              's/--project "\$PROJECT" --quiet \\$/--project "$PROJECT" --wait --quiet \\/'
+guard_mutant execute_literal_name   'APPEND:gcloud run jobs execute ecofolk-invite --region "$REGION"'
+guard_mutant execute_continued_line 'APPEND:gcloud run jobs execute \
+  "$INVITE_JOB" --region "$REGION"'
+guard_mutant update_reads_other_job 's/gcloud run jobs update "\$INVITE_JOB" --image/gcloud run jobs update "$INVITE_JOB" --args=x --image/'
+# The loop's `jobs execute "$job"` must still only walk the check-config and migrate jobs.
+if grep -q 'for job in "\$CHECK_JOB" "\$MIGRATE_JOB"; do' "$work/deploy-runs.txt"; then ok execute_loop_is_still_check_and_migrate_only; else bad "execute_loop_is_still_check_and_migrate_only"; fi
+# A failed update says the API deploy already happened.
+mkdir -p "$work/fakebin"; printf '#!/bin/sh\nexit 1\n' > "$work/fakebin/gcloud"; chmod +x "$work/fakebin/gcloud"
+r=0; o="$(env -i PATH="$work/fakebin:$PATH" INVITE_JOB=ecofolk-invite IMAGE=i DIGEST=sha256:x REGION=r PROJECT=p bash -e "$work/invite.sh" 2>&1)" || r=$?
+if [ "$r" = 1 ] && [[ "$o" == *'DONE'* && "$o" == *'previous image'* ]]; then ok invite_update_failure_says_the_deploy_already_happened; else bad "invite_update_failure_says_the_deploy_already_happened (rc=$r): $o"; fi
+
 if [ "$fail" != 0 ]; then echo "test_deploy_app_tasks: FAILED (scratch left in $work)"; exit 1; fi
 echo "all cases passed"

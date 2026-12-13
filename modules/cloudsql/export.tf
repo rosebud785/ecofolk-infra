@@ -17,8 +17,9 @@
 # Needs cloudscheduler.googleapis.com and storage.googleapis.com (modules/project).
 #
 # LOCAL FOLLOW-UP (L1(a), ef#885), IAM is never written in this public repo:
-#   1. Create the scheduler service account (ops-scheduler) and grant it roles/cloudsql.viewer on the
-#      project, which carries cloudsql.instances.export.
+#   1. Create the scheduler service account (ops-scheduler) and grant it, on the project, a custom role
+#      ecofolkSqlExporter holding exactly cloudsql.instances.get and cloudsql.instances.export.
+#      roles/cloudsql.viewer does not allow an export.
 #   2. Grant the apply identity (tf-apply) roles/iam.serviceAccountUser on that one service account only:
 #      creating a job that mints its token needs iam.serviceAccounts.actAs on it.
 #   3. Grant the Cloud SQL instance's own service account (output instance_service_account_email)

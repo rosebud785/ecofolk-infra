@@ -42,7 +42,7 @@ Names below are the module defaults, as instantiated by `environments/dev/main.t
 | Media | `modules/media_bucket/` | Bucket `<project-id>-media`, location `NORTHAMERICA-NORTHEAST1`; uniform access, public access prevention enforced; **no versioning**; soft delete 7 days; only lifecycle rule aborts incomplete multipart uploads after 1 day. Retention is the app's (ecofolk#310). |
 | Network | `modules/network/` | Custom-mode VPC, one subnet in Montréal, a Private Service Access range and peering for Cloud SQL's private IP. No connector, no NAT, no firewall rules. |
 | Images | `modules/artifact_registry/` | Docker repository with cleanup (keep 10 most recent, delete untagged after 7 days). **The module exists but no root calls it yet**, so no repository is created by `main` today. |
-| Auth | `modules/auth/` | Firebase Auth, email + password only; OAuth providers are local follow-up L-AUTH. |
+| Auth | `modules/auth/` | Firebase Auth, email + password off by default (#221); OAuth providers are local follow-up L-AUTH. |
 | DNS and certificates | [docs/dns-and-certs.md](dns-and-certs.md) | Every certificate renews automatically (§3 there). There is **no certificate rotation procedure**: §4 below covers Secret Manager credentials, not TLS. Registrar and API path are still Andy's decision (§4 there). |
 
 ### Operating note: API rate limits are per instance
@@ -142,6 +142,17 @@ GitHub identity that can read it (repo admin). Without one the script refuses by
    succeeded`, then `--check: stopping before any build or deploy`. Any `REFUSED:` line is the answer; fix it
    and re-run. Do not continue past a refusal.
 
+   **A head whose `PR-body-guards` run was cancelled is refused for good** (a PR body edit that lands at the
+   same time as a push cancels it, and a cancelled run never turns green). Recovery: re-run the cancelled
+   run on that head, then run the deploy again (ecofolk-infra#209).
+
+   ```bash
+   # <head sha> is the PR's head, not the commit being deployed (that one lists nothing)
+   gh pr view <n> --repo rosebud785/ecofolk --json headRefOid
+   gh run list --repo rosebud785/ecofolk --commit <head sha>   # find the cancelled "PR body guards" run
+   gh run rerun <run id> --repo rosebud785/ecofolk
+   ```
+
 3. **Pre-flight the build host.** `--check` does not exercise `docker buildx`, and the real run builds with a
    throwaway, empty `DOCKER_CONFIG` that hides per-user plugins in `~/.docker/cli-plugins`. On a host whose
    only buildx lives there the build fails **after** the gate and **before** any push (it fails closed, but
@@ -151,8 +162,8 @@ GitHub identity that can read it (repo admin). Without one the script refuses by
    DOCKER_CONFIG="$(mktemp -d)" docker buildx version
    ```
 
-   **Expected:** a version line. Measured working on BigIron (system-wide buildx); **not measured in Cloud
-   Shell** *(unobserved)*. If it errors, the buildx plugin must be installed system-wide before the slot.
+   **Expected:** a version line. Measured working on the usual build host (system-wide buildx); **not
+   measured in Cloud Shell** *(unobserved)*. If it errors, the buildx plugin must be installed system-wide before the slot.
 
 4. **The real run:**
 
@@ -172,8 +183,8 @@ GitHub identity that can read it (repo admin). Without one the script refuses by
    npm run smoke --workspace packages/scripts -- --api <api-url> --web <web-url> --expect-sha <sha>
    ```
 
-   It needs the smoke account (`SMOKE_EMAIL` + `SMOKE_PASSWORD` + `SMOKE_FIREBASE_API_KEY`, or
-   `SMOKE_ID_TOKEN`) in the environment. **Exit 0** all checks passed. **1** a check failed: roll back (§2),
+   It needs the smoke account's `SMOKE_ID_TOKEN` in the environment (the email/password sign-in mode was
+   removed in ecofolk#1667). **Exit 0** all checks passed. **1** a check failed: roll back (§2),
    because the new revision already holds 100% of traffic. **2** bad arguments or settings: nothing ran.
    A 409 on open-sit means the smoke account already has a sit open; the run refuses and touches nothing.
    Smoke-account provisioning is not written yet; until it is, this step cannot be run.
@@ -747,6 +758,11 @@ grant `ecofolk-deploy` the custom role in section 8 (ecofolk-infra#173: `firebas
 `firebase.clients.list`), because the web key is read with `firebase apps:sdkconfig`. Then run the negative probes: a non-main ref, another
 workflow on main, and this workflow asking for `tf-apply` must each be REFUSED.
 
+**The probe workflow (#256).** `wif-probe.yml` is the "another workflow on main": `gh workflow run wif-probe.yml -R
+rosebud785/ecofolk-infra`. It first proves the pool sign-in works, then asks for `ecofolk-deploy` and for `tf-apply`, and
+is green only if Google refuses both with `IAM_PERMISSION_DENIED`. A red run is not a refusal until its error says why.
+It must pass before the first prod deploy. It probes dev's identities only.
+
 ---
 
 ## 8. Web config read for the deploy service account (ecofolk-infra#173)
@@ -892,6 +908,11 @@ updates different attributes than the reviewer saw does not match. A record coun
 No record, a different tree or a different hash: the apply REFUSES, applies nothing, and the run goes red. Recovery is a
 fresh `infra-plan.yml` dispatch on the PR's head, then a re-run of the apply. While `TF_APPLY_ENABLED` is not `true` the
 existing gate already refuses any change; that behaviour is kept.
+
+**Sensitive values in state (#255).** Before each plan, `scripts/check-state-sensitive.sh` reads the dev state through a
+pipe and fails the job on any sensitive value that `scripts/state-sensitive-allowlist.txt` does not name. It prints
+addresses, attribute paths and environment variable names only. A red run here posts no plan record, so the apply on merge refuses until it is
+resolved: take the names to the Architect. Do not add an allowlist line without that ruling.
 
 **Variables.** One new repo variable: `GCP_PLAN_SA` (the `tf-plan` SA email). It reuses `GCP_PROJECT_ID`,
 `GCP_WIF_PROVIDER`, `TF_STATE_BUCKET`, `ALERT_CHANNEL_IDS` and the two log-filter variables. Repository-level, because
@@ -1048,11 +1069,13 @@ Administrator's own home directory. Both are accepted under ecofolk#1496.
 **Performed 2026-12-07** (ecofolk#1500 c7499716204): count went from `total 1 used 1 unused 0` to
 `total 2 used 1 unused 1`.
 
-### 11.1 Grant or revoke moderator (ecofolk#1547)
+### 11.1 Grant or revoke a capability (ecofolk#1547, ecofolk#1618)
 
-Dev only; use on prod needs Andy's ruling first. Needs the image with this command deployed to dev (the Deployer
-confirms). Users are named by Human number; no address or name is entered or printed. Run in Cloud Shell, each command
-on one line, in this order, with the number in place of `<N>`.
+Dev only; use on prod needs Andy's ruling first. Needs the image with ecofolk#1619 deployed to dev (the Deployer
+confirms); before that, only `moderator` works. `<cap>` is `editor`, `reviewer` or `moderator`, the three capabilities;
+`content_admin` and `system_admin` are roles, not capabilities, and are refused (exit 2, nothing written). Users are
+named by Human number; no address or name is entered or printed. Run in Cloud Shell, each command on one line, in this
+order, with the capability in place of `<cap>` and the number in place of `<N>`.
 
 1. **List**, and confirm each number you are about to change is the expected account.
 
@@ -1061,14 +1084,14 @@ on one line, in this order, with the number in place of `<N>`.
    ```
 
 2. **Grant and/or revoke.** Run only what you need. For a hand-over, **grant first, then revoke**, so there is a
-   moderator whatever the revoke says. There is no database pre-read: a refused revoke writes nothing.
+   holder of the capability whatever the revoke says. There is no database pre-read: a refused revoke writes nothing.
 
    ```bash
-   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,grant,moderator,--human,<N>
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,grant,<cap>,--human,<N>
    ```
 
    ```bash
-   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,moderator,--human,<N>
+   gcloud run jobs execute ecofolk-migrate --project=ecofolk-dev --region=northamerica-northeast1 --wait --args=/app/packages/db/dist/cli/capability.js,revoke,<cap>,--human,<N>
    ```
 
 3. **List** again (step 1's command).
@@ -1079,16 +1102,16 @@ Each result is in that execution's log (put its name in place of `EXECUTION_NAME
 gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=ecofolk-migrate AND labels.\"run.googleapis.com/execution_name\"=EXECUTION_NAME" --project=ecofolk-dev --freshness=1h --format="value(textPayload)"
 ```
 
-A change reads `Human<N>: moderator granted` or `Human<N>: moderator revoked`; `already moderator` and
-`not a moderator` mean nothing changed. Revoke refuses a user whose moderator comes from the legacy role or flag
-(`... comes from its legacy role; not changed`, exit 1), and `no such human: Human<N>` means the number is wrong.
+A change reads `Human<N>: <cap> granted` or `Human<N>: <cap> revoked`; `already <cap>` and `not a <cap>` (`not an
+editor`) mean nothing changed. Each change also writes one audit row (`account_actions`, action = the capability, no
+actor). Revoke refuses a user whose capability comes from the legacy role or flag, and says which
+(`Human<N>'s <cap> comes from its legacy role (<role>); not changed`, or `... legacy flag; not changed`, exit 1). A bad
+`<cap>` or number is a usage error (exit 2), and `no such human: Human<N>` means the number is wrong.
 
-**If a revoke is refused,** that user is still a moderator (`list` cannot predict this). Tell the Architect. Per the
-ruling on ecofolk#1547 (c7530809964):
+**If a revoke is refused,** that user still holds the capability (`list` cannot predict this). Tell the Architect. Per
+the ruling on ecofolk#1547 (c7530809964):
 
 - **Legacy flag** (`is_moderator`, role not `content_admin`): a `--legacy` option on revoke is built as a follow-up. It
   does not exist yet.
-- **Role `content_admin`:** no CLI change. Removing it also removes editor and reviewer, so it goes to Andy through the
-  SME.
-
-The current refusal message does not say which of the two it is.
+- **A legacy role** (`editor`, `content_admin`): no CLI change. Removing it changes the role, and for `content_admin`
+  also removes editor, reviewer and moderator, so it goes to Andy through the SME.

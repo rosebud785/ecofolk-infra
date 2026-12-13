@@ -146,12 +146,18 @@ jobs:
       # ecofolk#1417: the smoke's image-index check and the sha input check, each run as
       # committed in deploy-app.yml against known-wrong inputs (no network, no secret).
       - run: bash scripts/tests/test_deploy_app_tasks.sh
+      # ecofolk-infra#256: wif-probe.yml's own run blocks against a stub curl: only Google's trust refusal passes.
+      - run: bash scripts/tests/test_wif_probe.sh
       # ecofolk-infra#162: the PR-time plan's static refusals, its names-only comment and hash, and the apply's
       # refuse-on-diff. Each has known-wrong fixtures; jq is on the runner.
       # hcl2json (HashiCorp hcl/v2, pinned by sha256 in scripts/fetch-hcl2json.sh) runs ONLY in CI (Architect, infra#162):
       # the rules are judged locally on committed JSON, and the steps below prove that JSON is what the real binary emits.
       - name: Fetch the pinned hcl2json (CI only)
-        run: echo "H2J_REAL=$(bash scripts/fetch-hcl2json.sh "$RUNNER_TEMP/h2j")" >> "$GITHUB_ENV"
+        # ecofolk-infra#204: assigned on its own line, so a failed download fails THIS step, not a later comparison.
+        run: |
+          p="$(bash scripts/fetch-hcl2json.sh "$RUNNER_TEMP/h2j")"
+          [ -x "$p" ] || { echo "::error::fetch-hcl2json.sh gave no executable"; exit 1; }
+          echo "H2J_REAL=$p" >> "$GITHUB_ENV"
       - name: check-plan-tree fixtures, on the REAL parser (answers recorded)
         env:
           H2J_RECORD: ${{ runner.temp }}/h2j-record
@@ -188,6 +194,8 @@ jobs:
       # ecofolk-infra#70: provider majors are ignored in dependabot.yml (taken by hand, one per PR).
       - run: bash scripts/tests/test_check_dependabot_majors.sh
       - run: bash scripts/check-dependabot-majors.sh
+      # ecofolk-infra#255: the state's sensitive-value check on made-up state (no terraform, no network).
+      - run: bash scripts/tests/test_check_state_sensitive.sh
 
   # #33: content secret scan over HEAD's full history. On pull_request HEAD is the merge commit, so that
   # is all of main plus every PR commit (catches a secret added in one PR commit and removed in a later

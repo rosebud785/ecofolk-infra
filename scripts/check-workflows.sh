@@ -36,9 +36,11 @@
 #        appears, a reviewed guard change admits exactly ${{ secrets.GITHUB_TOKEN }} and ${{ github.token }}
 #        as a third value class (not a path, not a target); the dev proof still applies to every other value.
 #      - on a capable step or action, every `env:` key (step, job, job `container:`, workflow) in the tool's own redirect family,
-#        TF_CLI_ARGS, TF_CLI_ARGS_*, TERRAGRUNT_* and TG_*, must be a literal dev path or a plain non-path
+#        TF_CLI_ARGS, TF_CLI_ARGS_*, TERRAGRUNT_* and TG_* (matched case-insensitively, #199), must be a literal dev path or a plain non-path
 #        literal (as in (b); no expression, no env indirection): `-no-color` passes, `-chdir=environments/prod`
 #        and `TERRAGRUNT_WORKING_DIR: ${{ vars.X }}` fail (#195).
+#      - `env:` and `container:` must be literal mappings at every level of a capable step (a plain image name is
+#        allowed) (#242).
 #      - each capable segment's directory comes from its `-chdir=`, else the step's `working-directory`, else
 #        the job's, else the workflow's `defaults.run.working-directory`; no source = unsafe. It must resolve
 #        to [<prefix>/]environments/dev (then end or `/`; the prefix a fixed relative path, no `..`, no
@@ -60,6 +62,10 @@
 #      non-directory redirect inside the proven dev directory (`TF_CLI_ARGS: -var-file=prod.tfvars`: what dev's
 #      config is fed is not this rule's subject). Defence in depth, same
 #      bar as #188: the obvious and idiomatic forms are caught, the rest is stated, not chased.
+#   6. has a mapping KEY containing `${{`, anywhere in the file, capable step or not (ecofolk-infra#254, Architect
+#      ruling): `${{ vars.K }}: ...` or `${{ insert }}: ...` can become any key, so the rules above would be judging
+#      a name they cannot read (`check-workflow-permissions.py`, on the composed YAML nodes; values, comments and
+#      `run:` text are not keys). Write the key out literally; a real need for one goes to the Architect.
 # Usage: check-workflows.sh [workflow-dir]   (default .github/workflows)
 # Surface path (CODEOWNERS): weakening this needs ARCHITECT APPROVED.
 set -euo pipefail
@@ -68,7 +74,8 @@ dir="${1:-.github/workflows}"
 # The only workflows allowed to hold id-token: write (and so to obtain WIF credentials). Added by ef#883.
 # infra-plan.yml (ecofolk-infra#162, Architect ruling c7084664707): workflow_dispatch on protected main only; a
 # pull_request trigger on a workflow that holds id-token is refused by rule 2 whatever the file is called.
-ALLOW_ID_TOKEN=(infra-apply.yml deploy-app.yml infra-plan.yml)
+# wif-probe.yml (ecofolk-infra#256): the negative probe needs a GitHub token to be refused with. No identity trusts it.
+ALLOW_ID_TOKEN=(infra-apply.yml deploy-app.yml infra-plan.yml wif-probe.yml)
 
 fail=0
 report() { echo "$1:$2: $3"; fail=1; }
@@ -135,9 +142,9 @@ for f in "${files[@]}"; do
   # Positive proof of a dev target PER plan/apply-capable step (--tf-violations, on the parsed scalars): each
   # one that cannot prove it is reported at file:line.
   py="$(dirname "${BASH_SOURCE[0]}")/check-workflow-permissions.py"
-  while IFS= read -r n; do
+  while IFS=$'\t' read -r n why; do
     [ -n "$n" ] || continue
-    report "$f" "$n" "plan/apply-capable line that does not prove an environments/dev target; CI only validates prod (#12, #88)"
+    report "$f" "$n" "plan/apply-capable line that does not prove an environments/dev target; CI only validates prod (#12, #88)${why:+: $why}"
   done < <(python3 -I "$py" --tf-violations "$f")
 done
 

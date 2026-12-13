@@ -151,9 +151,15 @@ run "no_qa_or_dev_names" {
     error_message = "resource_names should list the whole prod composition; it has ${length(output.resource_names)}"
   }
 
+  # ecofolk-infra#223: the one exception. It is prod's own bucket, holding the archive OF dev.
   assert {
-    condition     = length([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n))]) == 0
-    error_message = "a prod resource name carries qa or dev: ${jsonencode([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n))])}"
+    condition     = contains(output.resource_names, "google_storage_bucket/ecofolk-prod-dev-archive")
+    error_message = "the prod composition must include the ecofolk-prod-dev-archive bucket"
+  }
+
+  assert {
+    condition     = length([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n)) && n != "google_storage_bucket/ecofolk-prod-dev-archive"]) == 0
+    error_message = "a prod resource name carries qa or dev: ${jsonencode([for n in output.resource_names : n if can(regex("-qa|_qa|dev", n)) && n != "google_storage_bucket/ecofolk-prod-dev-archive"])}"
   }
 
   assert {
@@ -201,6 +207,49 @@ run "prod_invite_job_wiring" {
   }
 }
 
+# ecofolk-infra#222 (P5, prod operations): the alert policies, and the export-success metric they watch. The export
+# job and bucket are asserted in cloud_sql_is_protected_with_c2_windows. Policy ids are server-assigned, so keys only.
+run "prod_alert_policies_are_planned" {
+  command = plan
+
+  assert {
+    condition = toset(keys(module.monitoring.alert_policy_names)) == toset([
+      "api_5xx_rate", "db_connection_failures", "media_write_failures", "sql_export_stale",
+      "sql_export_attempt_failed", "sync_health", "join_request",
+    ])
+    error_message = "prod must plan the seven alert policies, found ${jsonencode(keys(module.monitoring.alert_policy_names))}"
+  }
+
+  assert {
+    condition     = module.monitoring.log_metric_names.sql_export_successes == "ecofolk-sql-export-successes"
+    error_message = "prod must plan the export-success metric the stale-export alert watches"
+  }
+}
+
+# What the module's outputs cannot show: which export job it watches and whom it notifies.
+run "prod_monitoring_watches_the_export_and_notifies_the_channels" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "monitoring"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*sql_export_job_name\\s*=\\s*module\\.cloudsql\\.export_job_name$", output.body)) == 1
+    error_message = "prod's monitoring must watch module.cloudsql's own nightly export job"
+  }
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*notification_channels\\s*=\\s*var\\.alert_notification_channels$", output.body)) == 1
+    error_message = "every prod alert must notify var.alert_notification_channels"
+  }
+}
+
 # The module has no output for args, so they are read from the call's own text.
 run "prod_invite_job_runs_the_invite_entry" {
   command = plan
@@ -225,13 +274,166 @@ run "prod_invite_job_runs_the_invite_entry" {
   }
 }
 
-# ecofolk-infra#179: the app registers /internal/sync-noaa-weather only when NOAA_CDO_TOKEN is set, so the prod job and
-# the prod API's mapping land together or not at all. Removing either one fails here.
+# ecofolk-infra#221 (Architect, 2026-12-11): email and password sign-in is OFF on prod, by the module's default, so the first
+# apply creates it closed and no console toggle is ever needed. The environment must not override the default.
+run "prod_email_sign_in_is_off" {
+  command = plan
+
+  assert {
+    condition     = module.auth.email_password_enabled == false
+    error_message = "prod's email and password sign-in must be OFF (ecofolk-infra#221): it is the module default and the environment must not override it"
+  }
+}
+
+run "prod_does_not_override_the_email_default" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "auth"
+  }
+
+  assert {
+    condition     = output.source == "../../modules/auth"
+    error_message = "the module \"auth\" call was not found in environments/prod/main.tf, so the override check proves nothing"
+  }
+
+  assert {
+    condition     = length(regexall("email_password_enabled", output.body)) == 0
+    error_message = "environments/prod must not set email_password_enabled on module.auth: the secure default is the value (ecofolk-infra#221)"
+  }
+}
+
+# ecofolk-infra#246, stage 1 (P11): with the default inputs nothing references a secret or an operator value, and the
+# check-config job runs with exactly what the API service runs with (dev's check_config_job.tftest.hcl assertions).
+run "stage_1_defaults_map_no_secret_and_the_check_job_matches" {
+  command = plan
+
+  assert {
+    condition     = length(module.cloudrun_api.secret_env) == 0 && length(module.check_config_job.secret_env) == 0
+    error_message = "with defaults, neither the API service nor the check-config job may map a secret: P11 creates the containers with no version and no accessor"
+  }
+
+  assert {
+    condition = toset(keys(module.cloudrun_api.env_vars)) == toset([
+      "INTERNAL_AUDIENCE_BASE", "INTERNAL_INVOKER_EMAIL", "FIREBASE_PROJECT_ID", "STORAGE_BACKEND", "GCS_BUCKET",
+      "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_USER", "POSTGRES_DB",
+      "POSTGRES_SSL", "POSTGRES_SSL_CA", "POSTGRES_SSL_SERVERNAME",
+    ])
+    error_message = "with defaults the prod API env key set is fixed, with no CONTACT_URL or NOMINATIM_BASE_URL and no emulator or dev-stack switch"
+  }
+
+  assert {
+    condition     = toset(keys(module.check_config_job.env_vars)) == toset(keys(module.cloudrun_api.env_vars))
+    error_message = "the check-config job's plain env key set must equal the API service's exactly"
+  }
+
+  assert {
+    condition = alltrue([
+      for k in ["INTERNAL_AUDIENCE_BASE", "INTERNAL_INVOKER_EMAIL", "FIREBASE_PROJECT_ID", "STORAGE_BACKEND", "POSTGRES_PORT", "POSTGRES_USER", "POSTGRES_SSL_CA"] :
+      module.check_config_job.env_vars[k] == module.cloudrun_api.env_vars[k]
+    ])
+    error_message = "the check-config job's plain env VALUES must equal the API service's (the plan-known ones are checked here)"
+  }
+
+  assert {
+    condition     = module.cloudrun_api.env_vars["FIREBASE_PROJECT_ID"] == "ecofolk-prod" && module.cloudrun_api.env_vars["INTERNAL_AUDIENCE_BASE"] == "https://ecofolk-api-1234567890.northamerica-northeast1.run.app" && module.cloudrun_api.env_vars["POSTGRES_PORT"] == "5432"
+    error_message = "FIREBASE_PROJECT_ID must be ecofolk-prod, INTERNAL_AUDIENCE_BASE the API's deterministic URL and POSTGRES_PORT 5432"
+  }
+
+  assert {
+    condition     = module.check_config_job.service_account == module.cloudrun_api.service_account
+    error_message = "the check-config job must run as the API's runtime service account"
+  }
+
+  assert {
+    condition     = module.check_config_job.name == "ecofolk-check-config" && contains(output.resource_names, "google_cloud_run_v2_job/ecofolk-check-config")
+    error_message = "deploy-app.yml updates and runs the job named ecofolk-check-config, and it must be in resource_names"
+  }
+}
+
+# Stage 2 (P11b). The values are placeholders, not the operator's.
+run "stage_2_operator_values_and_secrets_reach_both" {
+  command = plan
+
+  variables {
+    api_secret_names   = ["POSTGRES_PASSWORD", "POSTGRES_INGEST_PASSWORD", "NOAA_CDO_TOKEN"]
+    contact_url        = "https://example.org/contact"
+    nominatim_base_url = "https://nominatim.example.org"
+  }
+
+  assert {
+    condition = alltrue([
+      for m in [module.cloudrun_api, module.check_config_job] :
+      lookup(m.env_vars, "CONTACT_URL", "") == "https://example.org/contact"
+      && lookup(m.env_vars, "NOMINATIM_BASE_URL", "") == "https://nominatim.example.org"
+      && toset(keys(m.secret_env)) == toset(["POSTGRES_PASSWORD", "POSTGRES_INGEST_PASSWORD", "NOAA_CDO_TOKEN"])
+    ])
+    error_message = "the API service and the check-config job must each get both operator values and all three secret refs"
+  }
+}
+
+run "secrets_without_contact_url_are_refused" {
+  command = plan
+
+  variables {
+    api_secret_names   = ["NOAA_CDO_TOKEN"]
+    nominatim_base_url = "https://nominatim.example.org"
+  }
+
+  expect_failures = [var.api_secret_names]
+}
+
+run "secrets_without_nominatim_url_are_refused" {
+  command = plan
+
+  variables {
+    api_secret_names = ["NOAA_CDO_TOKEN"]
+    contact_url      = "https://example.org/contact"
+  }
+
+  expect_failures = [var.api_secret_names]
+}
+
+run "an_unknown_secret_name_is_refused" {
+  command = plan
+
+  variables {
+    api_secret_names   = ["SWEEP_SECRET"]
+    contact_url        = "https://example.org/contact"
+    nominatim_base_url = "https://nominatim.example.org"
+  }
+
+  expect_failures = [var.api_secret_names]
+}
+
+run "an_empty_contact_url_is_refused" {
+  command = plan
+
+  variables {
+    contact_url = ""
+  }
+
+  expect_failures = [var.contact_url]
+}
+
+# ecofolk-infra#179: the app registers /internal/sync-noaa-weather only when NOAA_CDO_TOKEN is set, so once the token
+# is listed (P11b) the mapping must resolve beside the job that calls the route.
 # KEEP THIS RUN LAST: it is the only apply, and a later run would see its state instead of the file's overrides.
 run "noaa_job_and_token_mapping_land_together" {
   # An apply against the mock providers only: a secret's id is unknown at plan. The overrides give the network ids
   # and API uri the shape cloudrun_api, cloudsql and monitoring validate, which a mock's random strings don't have.
   command = apply
+
+  variables {
+    api_secret_names   = ["NOAA_CDO_TOKEN"]
+    contact_url        = "https://example.org/contact"
+    nominatim_base_url = "https://nominatim.example.org"
+  }
 
   # Replaces the file's override_during = plan one for this run: held at plan only, an apply gives the instance's other
   # computed attributes new mock values ("inconsistent final plan").
@@ -267,7 +469,7 @@ run "noaa_job_and_token_mapping_land_together" {
 
   assert {
     condition     = keys(module.cloudrun_api.secret_env) == tolist(["NOAA_CDO_TOKEN"])
-    error_message = "the prod API's secret env key set must be exactly NOAA_CDO_TOKEN (a new secret ref needs an enabled version and an accessor first; update this on purpose), found ${jsonencode(keys(module.cloudrun_api.secret_env))}"
+    error_message = "the prod API's secret env key set must be exactly the listed NOAA_CDO_TOKEN, found ${jsonencode(keys(module.cloudrun_api.secret_env))}"
   }
 
   assert {

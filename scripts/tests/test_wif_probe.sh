@@ -77,10 +77,12 @@ new_case both_refused_passes; run; expect 0 'ok: tf-apply refused'
 [ "$(tr '\n' ' ' < "$CASE/calls")" = "oidc sts deploy apply " ] && ok control_runs_before_the_probes || bad "call order: $(tr '\n' ' ' < "$CASE/calls")"
 
 new_case deploy_granted_fails; printf '200\n{"accessToken":"SA-SECRET"}\n' > "$CASE/deploy"; run; expect 1 'ecofolk-deploy: TOKEN GRANTED'
-grep -q SECRET "$CASE/probe.json" && bad "a granted token stayed on disk" || ok granted_token_is_not_kept
 grep -qx apply "$CASE/calls" && ok a_failed_first_probe_still_runs_the_second || bad "tf-apply was not probed"
 
 new_case apply_granted_fails; printf '200\n{"accessToken":"SA-SECRET"}\n' > "$CASE/apply"; run; expect 1 'tf-apply: TOKEN GRANTED'
+# Checked on the LAST probe, so no later answer overwrites the file. Every file but the stub's own answer is searched.
+kept="$(grep -rl --exclude=apply SA-SECRET "$CASE")"
+[ -z "$kept" ] && ok granted_token_is_not_kept || bad "a granted token stayed on disk: $kept"
 new_case unknown_account_is_not_a_refusal; printf '404\n{"error":{"status":"NOT_FOUND"}}\n' > "$CASE/deploy"; run; expect 1 'HTTP 404 NOT_FOUND: not the trust'
 new_case disabled_api_is_not_a_refusal; printf '403\n{"error":{"status":"PERMISSION_DENIED","details":[{"reason":"SERVICE_DISABLED"}]}}\n' > "$CASE/apply"; run; expect 1 'SERVICE_DISABLED: not the trust'
 new_case bare_403_is_not_a_refusal; printf '403\n{"error":{"status":"PERMISSION_DENIED"}}\n' > "$CASE/deploy"; run; expect 1 'not the trust'

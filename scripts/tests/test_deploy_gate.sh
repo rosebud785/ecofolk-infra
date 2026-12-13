@@ -108,6 +108,10 @@ expect skipped_is_not_success "is 'skipped'"
 new; jobs 10 "$(job 10 checks 1 failure)" "$(job 10 checks 1 success)"
 expect same_name_twice_in_one_attempt "is 'failure'"
 
+new; jobs 10 "$(job 10 checks 1 success)" "$(job 10 checks 1 failure)"
+expect success_then_failure_in_one_attempt "is 'failure'"
+cp -R "$FIX" "$work/success-then-failure"
+
 new; echo '{"workflow_runs":[{"id":10},{"id":11},{"id":12}]}' | fix "$runs_url"
 jobs 12 "$(job 12 checks 1 failure)"
 expect same_name_failed_in_another_run "is 'failure'"
@@ -138,6 +142,18 @@ else
   export FIX="$work/latest-fails"
   run_gate "$work/mutant.sh"
   if [ "$rc" = 0 ] && [[ "$out" == *"gate passed"* ]]; then echo "ok   mutant_ignoring_latest_attempt_is_caught"; else
+    echo "FAIL mutant: expected the mutant to pass the failing fixture, got rc=$rc $out"; fail=1; fi
+fi
+
+# Known-wrong control: a gate that keeps the first result seen within one attempt must be caught by
+# success_then_failure_in_one_attempt.
+sed -e 's/else if (\$3 + 0 == n\[k\] && \$4 != "success") c\[k\] = \$4 }/}/' "$work/gate.sh" > "$work/mutant2.sh"
+if cmp -s "$work/gate.sh" "$work/mutant2.sh"; then
+  echo "FAIL mutant: the same-attempt line was not found, so the control proves nothing"; fail=1
+else
+  export FIX="$work/success-then-failure"
+  run_gate "$work/mutant2.sh"
+  if [ "$rc" = 0 ] && [[ "$out" == *"gate passed"* ]]; then echo "ok   mutant_keeping_first_result_in_an_attempt_is_caught"; else
     echo "FAIL mutant: expected the mutant to pass the failing fixture, got rc=$rc $out"; fail=1; fi
 fi
 

@@ -1076,24 +1076,31 @@ Administrator's own home directory. Both are accepted under ecofolk#1496.
 Any other use on prod needs a new ruling.
 
 **The prod grant** (ecofolk#1416 c7704748116) is one paste, which the Deployer writes and the owner runs in their own
-Cloud Shell, right after their first prod sign-in (planned for 2026-12-16). Nothing to type. It runs the steps below
-with `ecofolk-prod` as the project:
+Cloud Shell, right after their first prod sign-in (planned for 2026-12-16). Nothing to type. **Nobody else may sign in
+to prod until the paste has ended in `MODERATOR DONE`**, including any second account of the owner's: with two people
+there it stops and changes nothing. It runs with `ecofolk-prod` as the project:
 
-1. `list`. Carry on only if it shows exactly one person. None means the owner has not signed in yet; two or more means
-   stop and send the output to the SME. Use the number it shows.
-2. Grant `moderator`, `reviewer`, then `editor` to that number. `already <cap>` counts as success, so it is safe to run
+1. Count invitations (`invite.js,count`). Carry on only if exactly one has been used. None means the owner has not
+   signed in yet; the same paste can be run again later.
+2. `list` (step 1 below). Carry on only if it shows exactly one person, and use the number it shows.
+3. Grant `moderator`, `reviewer`, then `editor` to that number. `already <cap>` counts as success, so it is safe to run
    twice. The account's own tellings then publish without waiting for review.
-3. `list` again. All three must show.
+4. `list` again. All three must show.
 
-The paste reads each result from that run's own log, by execution name, retrying for a minute or two; if no line
-arrives it stops, and silence is never success. Use `--args` on the execution only and never change the job, whose
-normal arguments run the migrations.
+The paste reads each result from that run's own log, by execution name. It waits up to about three minutes for each log
+and believes it only when two reads in a row match; if no line arrives it stops, and silence is never success. Use
+`--args` on the execution only and never change the job, whose normal arguments run the migrations.
 
 **Admin needs no grant:** the owner already owns the Google Cloud project, and the app's admin pages are off on prod.
 
-**After the 2027-01-06 data move** (ecofolk#1580), prod has been cleared and the roles with it. The move brings an
-account and its roles only if that person has a published telling. At the end of that sitting run `list`; if the
-owner's account lacks any of the three, grant them then, naming its number (there is more than one person by then).
+**After the 2027-01-06 data move** (ecofolk#1580, corrected in ecofolk#1416 c7705535637), prod has been cleared and the
+roles with it. The move brings an account and its roles only if that person has a published telling, so an owner's
+account without one is left behind and gets a **new number** when it signs in again. After the app opens:
+
+1. The owner's account signs in first, before their other account and before any late invitations.
+2. Run `list`. If one account already has all three roles, stop there: that is the owner's.
+3. Otherwise it is the newest, highest number. The owner confirms it matches the name on screen, then grant the three
+   roles to that number.
 
 **Performed on prod:** not yet.
 

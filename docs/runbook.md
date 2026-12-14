@@ -1071,7 +1071,33 @@ Administrator's own home directory. Both are accepted under ecofolk#1496.
 
 ### 11.1 Grant or revoke a capability (ecofolk#1547, ecofolk#1618)
 
-Dev only; use on prod needs Andy's ruling first. Needs the image with ecofolk#1619 deployed to dev (the Deployer
+**Where this may be used.** Dev, and on prod only for the grant described here. **Andy ruled on 2026-12-14
+(ecofolk#1416 c7704618792): the project owner's own account, and nobody else's, is moderator and admin for the launch.**
+Any other use on prod needs a new ruling.
+
+**The prod grant** (ecofolk#1416 c7704748116) is one paste, which the Deployer writes and the owner runs in their own
+Cloud Shell, right after their first prod sign-in (planned for 2026-12-16). Nothing to type. It runs the steps below
+with `ecofolk-prod` as the project:
+
+1. `list`. Carry on only if it shows exactly one person. None means the owner has not signed in yet; two or more means
+   stop and send the output to the SME. Use the number it shows.
+2. Grant `moderator`, `reviewer`, then `editor` to that number. `already <cap>` counts as success, so it is safe to run
+   twice. The account's own tellings then publish without waiting for review.
+3. `list` again. All three must show.
+
+The paste reads each result from that run's own log, by execution name, retrying for a minute or two; if no line
+arrives it stops, and silence is never success. Use `--args` on the execution only and never change the job, whose
+normal arguments run the migrations.
+
+**Admin needs no grant:** the owner already owns the Google Cloud project, and the app's admin pages are off on prod.
+
+**After the 2027-01-06 data move** (ecofolk#1580), prod has been cleared and the roles with it. The move brings an
+account and its roles only if that person has a published telling. At the end of that sitting run `list`; if the
+owner's account lacks any of the three, grant them then, naming its number (there is more than one person by then).
+
+**Performed on prod:** not yet.
+
+Needs the image with ecofolk#1619 deployed to the project you run it in (the Deployer
 confirms); before that, only `moderator` works. `<cap>` is `editor`, `reviewer` or `moderator`, the three capabilities;
 `content_admin` and `system_admin` are roles, not capabilities, and are refused (exit 2, nothing written). Users are
 named by Human number; no address or name is entered or printed. Run in Cloud Shell, each command on one line, in this

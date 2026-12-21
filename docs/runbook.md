@@ -1117,8 +1117,10 @@ and believes it only when two reads in a row match; if no line arrives it stops,
 
 **Admin needs no grant:** the owner already owns the Google Cloud project, and the app's admin pages are off on prod.
 
-**Performed on prod:** by 2026-12-17 the owner's main account held all three roles (ecofolk#1416 c7810954295), so the
-sign-in hold above is over. The paste stops when prod has more than one person, so it is not for running again.
+**Performed on prod:** by 2026-12-17 the owner's main account held all three roles (ecofolk#1416 c7810954295). The
+"nobody else may sign in" rule above was only for running this paste, and no longer applies to it. **This does not clear
+guests to sign in to prod:** that waits until the owner says so (ecofolk#1508 c7923298948). The paste stops when prod has
+more than one person, so it is not for running again.
 
 Needs the image with ecofolk#1619 deployed to the project you run it in (the Deployer
 confirms); before that, only `moderator` works. `<cap>` is `editor`, `reviewer` or `moderator`, the three capabilities;

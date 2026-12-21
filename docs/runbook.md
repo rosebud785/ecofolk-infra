@@ -1002,7 +1002,9 @@ or this runbook. Each subsection below says which projects it applies to.
 **Applies to dev and prod.** Guest invitations were added on prod on 2026-12-21 (ecofolk#1508).
 
 Needs the `ecofolk-invite` job on the deployed image: each app deploy to a project updates that project's job and never
-runs it. If the job does not exist yet, or a deploy has not run since it was created, use the fallback below.
+runs it. If the job does not exist yet, or a deploy has not run since it was created: on **dev**, use the fallback below;
+on **prod**, stop and ask the Deployer. The fallback commands name `ecofolk-dev`, so they would add the person to dev's
+list.
 
 Console › Cloud Run › Jobs › **`ecofolk-invite`** › **Execute with overrides** › Variables & secrets:
 
@@ -1023,8 +1025,8 @@ out. Then one numbered line per person, most recently active first:
 `001 Human7 a***@domain joined <date time> last active <date time>`, with `suspended` if so. Times are Central. At most
 500 people are listed; the totals cover everyone. To tell two look-alike addresses apart, match the joined time in
 Identity Platform › Users. "Active" means a signed-in request (reading signed out is not counted), and only each
-person's latest is kept. The last line is `total N used N unused N`. A run that shows `failed (<code>)` printed no
-report.
+person's latest is kept. The last line is `total N used N unused N`. If `failed (<code>)` appears with no report lines
+above it, the report failed; if it comes after the report, only the final count failed.
 
 **This repo is public: never paste the report's output into an issue, PR or file here.**
 

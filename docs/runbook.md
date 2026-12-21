@@ -1115,16 +1115,8 @@ and believes it only when two reads in a row match; if no line arrives it stops,
 
 **Admin needs no grant:** the owner already owns the Google Cloud project, and the app's admin pages are off on prod.
 
-**After the 2027-01-06 data move** (ecofolk#1580, corrected in ecofolk#1416 c7705535637), prod has been cleared and the
-roles with it. The move brings an account and its roles only if that person has a published telling, so an owner's
-account without one is left behind and gets a **new number** when it signs in again. After the app opens:
-
-1. The owner's account signs in first, before their other account and before any late invitations.
-2. Run `list`. If one account already has all three roles, stop there: that is the owner's.
-3. Otherwise it is the newest, highest number. The owner confirms it matches the name on screen, then grant the three
-   roles to that number.
-
-**Performed on prod:** not yet.
+**Performed on prod:** by 2026-12-17 the owner's main account held all three roles (ecofolk#1416 c7810954295), so the
+sign-in hold above is over. The paste stops when prod has more than one person, so it is not for running again.
 
 Needs the image with ecofolk#1619 deployed to the project you run it in (the Deployer
 confirms); before that, only `moderator` works. `<cap>` is `editor`, `reviewer` or `moderator`, the three capabilities;

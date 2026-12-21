@@ -24,6 +24,7 @@ Current jobs:
 | `sync-soils` | `modules/sync_soils` (#174) | `0 6 2 * *` | No (06:00, monthly on the 2nd); dev and prod |
 | `sync-noaa-weather` | `modules/sync_noaa_weather` (#174) | `0 6 1 * *` | No (06:00, monthly on the 1st); dev and prod; each API maps `NOAA_CDO_TOKEN` (#179) |
 | `sync-health` | `modules/sync_health` (#156; twice a day since #191) | `15 7,19 * * *` | No (07:15, 19:15); enforced by this job and its tftest. The 07:15 run is after the morning syncs: the app's registry puts iNat at 05:30, usgs at 05:00 and the monthly jobs at 06:00 on the 1st/2nd. The 19:15 run keeps the "ran"-line absence alert from racing the next run (#191) |
+| `api-usage-sweep` | `modules/api_usage_sweep` (#244) | `0 7 * * *` | No (07:00); enforced by this job and its tftest; dev and prod |
 
 The `idle_sit_sweep` module default (`0 */2 * * *`) does run inside the window (00:00, 02:00, 04:00).
 It is safe only because `environments/dev` overrides it, so any new environment that has a stopped

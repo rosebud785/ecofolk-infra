@@ -74,8 +74,22 @@ run "audience_base_is_one_value_everywhere" {
   }
 }
 
+run "api_usage_sweep_audience" {
+  command = plan
+
+  assert {
+    condition     = module.api_usage_sweep.audience == "${module.cloudrun_api.env_vars["INTERNAL_AUDIENCE_BASE"]}/internal/sweep-api-usage"
+    error_message = "the api-usage-sweep audience must be INTERNAL_AUDIENCE_BASE + /internal/sweep-api-usage, with the path actually present"
+  }
+}
+
 run "each_job_targets_what_it_mints_for" {
   command = plan
+
+  assert {
+    condition     = module.api_usage_sweep.uri == module.api_usage_sweep.audience
+    error_message = "the api-usage-sweep job's uri must equal its OIDC audience"
+  }
 
   assert {
     condition     = module.idle_sit_sweep.uri == module.idle_sit_sweep.audience

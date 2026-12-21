@@ -1006,8 +1006,20 @@ Console › Cloud Run › Jobs › **`ecofolk-invite`** › **Execute with overr
 2. `TAG` = who or why, 1 to 200 characters. Required whenever `ADDRESSES` is set.
 3. **Execute**, then read the execution's **Logs**.
 
-With **no `ADDRESSES`**, the job only prints the count. There are no positional arguments and nothing to delete first,
-so the `migrate.js` trap below cannot happen here.
+With **no `ADDRESSES`**, the job prints the active-users report, then the invite count (ecofolk#1927): choose
+**Execute** (no overrides), then open the execution's **Logs**. It changes nothing. There are no positional arguments and
+nothing to delete first, so the `migrate.js` trap below cannot happen here.
+
+**Reading the report.** The first lines are totals: who has signed in ever, was active today (since midnight Central) and
+in the last 7 and 30 days; invites never used; people who tried to join without one; and how many QA accounts are left
+out. Then one numbered line per person, most recently active first:
+`001 Human7 a***@domain joined <date time> last active <date time>`, with `suspended` if so. Times are Central. At most
+500 people are listed; the totals cover everyone. To tell two look-alike addresses apart, match the joined time in
+Identity Platform › Users. "Active" means a signed-in request (reading signed out is not counted), and only each
+person's latest is kept. The last line is `total N used N unused N`. A run that shows `failed (<code>)` printed no
+report.
+
+**This repo is public: never paste the report's output into an issue, PR or file here.**
 
 **Use Execute with overrides, never "Edit" the job.** An edit saves the list into the job's configuration. Terraform
 would revert it on the next apply, but by then it has been stored.

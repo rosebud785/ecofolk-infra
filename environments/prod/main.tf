@@ -343,6 +343,20 @@ module "sync_health" {
   depends_on = [module.project]
 }
 
+# API usage sweep (ecofolk-infra#244, ecofolk#636): one Cloud Scheduler job POSTs {api}/internal/sweep-api-usage daily
+# at 07:00 America/Chicago (the app's registry cadence), outside the #99 window. Same OIDC pattern and SAME invoker
+# SA as the jobs above; no new SA, binding or actAs here.
+module "api_usage_sweep" {
+  source           = "../../modules/api_usage_sweep"
+  project_id       = local.project_id
+  env              = "prod"
+  region           = module.project.region
+  api_url          = local.api_base_url
+  invoker_sa_email = var.sweep_invoker_service_account_email
+
+  depends_on = [module.project]
+}
+
 # Secret Manager secret CONTAINERS only, no values (#32, Architect ruling on ecofolk#399; prod wiring #143):
 # the module's default secret_names, the same list dev uses, one user-managed replica each in Montréal.
 #
@@ -451,6 +465,7 @@ output "scheduler_jobs" {
     module.sync_soils.scheduler_jobs,
     module.sync_noaa_weather.scheduler_jobs,
     module.sync_health.scheduler_jobs,
+    module.api_usage_sweep.scheduler_jobs,
   )
   description = "Every Cloud Scheduler job in the prod composition: name, schedule and time_zone (#99)."
 }
@@ -473,6 +488,7 @@ output "resource_names" {
     module.sync_soils.resource_names,
     module.sync_noaa_weather.resource_names,
     module.sync_health.resource_names,
+    module.api_usage_sweep.resource_names,
     module.secrets.resource_names,
     module.auth.resource_names,
     module.media_bucket.resource_names,

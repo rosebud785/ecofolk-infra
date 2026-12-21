@@ -12,6 +12,7 @@ updates:
       - /environments/dev
       - /environments/prod
       - /environments/qa
+      - /modules/api_usage_sweep
       - /modules/artifact_registry
       - /modules/auth
       - /modules/billing_killswitch

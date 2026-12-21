@@ -163,8 +163,8 @@ run "no_qa_or_dev_names" {
   }
 
   assert {
-    condition     = length(output.scheduler_jobs) == 7
-    error_message = "the prod composition should have 7 scheduler jobs (nightly export, idle-sit sweep, sync-usgs-water, sync-inaturalist, sync-soils, sync-noaa-weather, sync-health); update this count if a job was added on purpose"
+    condition     = length(output.scheduler_jobs) == 8
+    error_message = "the prod composition should have 8 scheduler jobs (nightly export, idle-sit sweep, sync-usgs-water, sync-inaturalist, sync-soils, sync-noaa-weather, sync-health, api-usage-sweep); update this count if a job was added on purpose"
   }
 }
 
@@ -480,5 +480,14 @@ run "noaa_job_and_token_mapping_land_together" {
   assert {
     condition     = [for j in output.scheduler_jobs : j if j.name == "sync-noaa-weather"] == [{ name = "sync-noaa-weather", schedule = "0 6 1 * *", time_zone = "America/Chicago" }]
     error_message = "prod must schedule sync-noaa-weather exactly once, at 0 6 1 * * America/Chicago"
+  }
+}
+
+run "api_usage_sweep_is_scheduled" {
+  command = plan
+
+  assert {
+    condition     = [for j in output.scheduler_jobs : j if j.name == "api-usage-sweep"] == [{ name = "api-usage-sweep", schedule = "0 7 * * *", time_zone = "America/Chicago" }]
+    error_message = "prod must schedule api-usage-sweep exactly once, at 0 7 * * * America/Chicago"
   }
 }

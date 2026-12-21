@@ -992,13 +992,17 @@ exists, under ecofolk#400's gates.
 the uid in the email to see the address. To let them in, add it with the steps below; to refuse, do nothing. One email
 arrives per person. Several people within 5 minutes may arrive as one email, so also check the newest users.
 
-Dev only. Run by a **GCP Administrator** (today: Andy, project owner). Not through GitHub, a SQL console or database
-admin rights. An address never goes in an issue, a PR, a committed file or this runbook.
+The `ecofolk-invite` job exists on **dev and prod** (`ecofolk-dev`, `ecofolk-prod`), and each project has its own invite
+list: choose the project in the console before you run it. Run by a **GCP Administrator** (today: Andy, project owner).
+Not through GitHub, a SQL console or database admin rights. An address never goes in an issue, a PR, a committed file
+or this runbook. Each subsection below says which projects it applies to.
 
 ### 11.0 The `ecofolk-invite` job (ecofolk#1416, ecofolk-infra#218)
 
-Needs the `ecofolk-invite` job on the deployed image: the deploy updates it (never runs it) on every dev deploy. If the
-job does not exist yet, or a deploy has not run since it was created, use the fallback below.
+**Applies to dev and prod.** Guest invitations were added on prod on 2026-12-21 (ecofolk#1508).
+
+Needs the `ecofolk-invite` job on the deployed image: each app deploy to a project updates that project's job and never
+runs it. If the job does not exist yet, or a deploy has not run since it was created, use the fallback below.
 
 Console › Cloud Run › Jobs › **`ecofolk-invite`** › **Execute with overrides** › Variables & secrets:
 
@@ -1009,6 +1013,9 @@ Console › Cloud Run › Jobs › **`ecofolk-invite`** › **Execute with overr
 With **no `ADDRESSES`**, the job prints the active-users report, then the invite count (ecofolk#1927): choose
 **Execute** (no overrides), then open the execution's **Logs**. It changes nothing. There are no positional arguments and
 nothing to delete first, so the `migrate.js` trap below cannot happen here.
+
+A project prints the report only once its deployed release includes ecofolk#1928 (`30488ce0`); an older one prints just
+the count. On 2026-12-21 dev had it and prod (`10696130`) did not.
 
 **Reading the report.** The first lines are totals: who has signed in ever, was active today (since midnight Central) and
 in the last 7 and 30 days; invites never used; people who tried to join without one; and how many QA accounts are left
@@ -1035,6 +1042,9 @@ recovery, since every add is idempotent. The addresses stay in the execution's o
 project (accepted under ecofolk#1496).
 
 ### Fallback: the CLI on `ecofolk-migrate`
+
+**Written for dev:** the commands below name `ecofolk-dev`. They are not written or recorded as used for adding an
+invitation on prod.
 
 **Use Cloud Shell, not the console's override form.** `--args` replaces the job's arguments outright. The console form
 keeps the job's own `migrate.js` argument unless you delete it, and the job then runs a migration, succeeds, and adds

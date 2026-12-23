@@ -727,12 +727,14 @@ prints the previous serving revision and the one-line traffic rollback.
 - prod applied, and the identity paste below run for `ecofolk-prod`;
 - the `gcp-prod` variables and secret set, including `HOSTING_SITE` (prod's Firebase Hosting site, not dev's);
 - `scripts/deploy/env/prod.env` merged in ecofolk, with `VITE_FIREBASE_PROJECT_ID` equal to `GCP_PROJECT_ID`;
-- three one-off setup steps, each stopped the first prod release when missing (2026-12-17, ecofolk-infra#219), in
-  `docs/go-live-checklist.md` as P22a (the deploy account's access to the API service), P22b (the one Firebase web
-  app) and P22c (the first database setup). P22a and P22b come before the first release. **On a brand-new database
-  the first release stops at its settings check, and that stop is expected:** the check signs in as a database user
-  that only the first database setup (P22c) creates, and it runs before migrate. Do P22c with that stopped run's
-  image, then start a **new** run of the same commit, never a re-run of the stopped one (Architect, ecofolk-infra#272).
+- two one-off setup steps, each of which stopped the first prod release when missing (2026-12-17, ecofolk-infra#219),
+  in `docs/go-live-checklist.md`: P22a (the deploy account's access to the API service) and P22b (the one Firebase
+  web app).
+
+**On a brand-new database the first prod run then stops at its settings check, and that stop is expected, not a
+failure to escalate.** The check signs in as a database user that only the first database setup creates, and it runs
+before migrate. Do that setup (checklist P22c) with the stopped run's image, then start a **new** run of the same
+commit, never a re-run of the stopped one (Architect, ecofolk-infra#272).
 
 **What it refuses** (as deploy-dev.sh does): a sha not reachable from ecofolk main; not exactly one merged PR; any
 required check that is not SUCCESS on the merged head (SKIPPED refuses); a missing `VITE_*` value or a `demo-*`

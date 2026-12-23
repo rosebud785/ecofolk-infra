@@ -726,7 +726,12 @@ prints the previous serving revision and the one-line traffic rollback.
 
 - prod applied, and the identity paste below run for `ecofolk-prod`;
 - the `gcp-prod` variables and secret set, including `HOSTING_SITE` (prod's Firebase Hosting site, not dev's);
-- `scripts/deploy/env/prod.env` merged in ecofolk, with `VITE_FIREBASE_PROJECT_ID` equal to `GCP_PROJECT_ID`.
+- `scripts/deploy/env/prod.env` merged in ecofolk, with `VITE_FIREBASE_PROJECT_ID` equal to `GCP_PROJECT_ID`;
+- three one-off setup steps, each stopped the first prod release when missing (2026-12-17, ecofolk-infra#219), in
+  `docs/go-live-checklist.md` as P22a (the deploy account's access to the API service), P22b (the one Firebase web
+  app) and P22c (the first database setup). **A brand-new database needs its first setup (P22c) before the first
+  release**, because the release's check signs in as a database user that only that setup creates and runs before
+  migrate.
 
 **What it refuses** (as deploy-dev.sh does): a sha not reachable from ecofolk main; not exactly one merged PR; any
 required check that is not SUCCESS on the merged head (SKIPPED refuses); a missing `VITE_*` value or a `demo-*`

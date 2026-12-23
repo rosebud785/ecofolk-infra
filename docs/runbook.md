@@ -1019,7 +1019,7 @@ nothing to delete first, so the `migrate.js` trap below cannot happen here.
 A project prints the report only once its deployed release includes ecofolk#1928 (`30488ce0`); an older one prints just
 the count. On 2026-12-21 dev had it and prod (`10696130`) did not.
 
-**Reading the report.** The first lines are totals: who has signed in ever, was active today (since midnight Central) and
+**Reading the report.** The first lines are totals: how many accounts there are (not counting QA accounts), how many of them have signed in ever, was active today (since midnight Central) and
 in the last 7 and 30 days; invites never used; people who tried to join without one; and how many QA accounts are left
 out. Then one numbered line per person, most recently active first:
 `001 Human7 a***@domain joined <date time> last active <date time>`, with `suspended` if so. Times are Central. At most

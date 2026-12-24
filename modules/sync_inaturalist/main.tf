@@ -30,6 +30,10 @@ resource "google_cloud_scheduler_job" "sync" {
   schedule  = local.schedule
   time_zone = local.time_zone
 
+  # ecofolk#1941 — Scheduler's default attempt deadline is 180 s, and the API's request timeout was 60 s, so a long run was
+  # cut and left running on the instance (ecofolk-infra#279). 900 s matches the API's request timeout.
+  attempt_deadline = "900s"
+
   http_target {
     http_method = "POST"
     uri         = local.endpoint

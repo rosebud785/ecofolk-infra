@@ -46,7 +46,9 @@ resource "google_cloud_run_v2_service" "api" {
 
   template {
     service_account = var.service_account
-    timeout         = "60s"
+    # ecofolk#1941 (ecofolk-infra#279) — 900 s, not 60 s. At 60 s Cloud Run answered 504 but left the Node handler running
+    # (it kept the sync lock), so the next nights returned already-running. The sync jobs' attempt_deadline is the same 900 s.
+    timeout = "900s"
 
     # max_instance_count is exactly var.max_instance_count: C7b (#39, policy/module_vars.rego) checks its
     # literal default and every call site's value against the instance cap.

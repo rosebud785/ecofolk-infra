@@ -224,3 +224,14 @@ run "env_refuses_staging" {
 
   expect_failures = [var.env]
 }
+
+# ecofolk-infra#279 / ecofolk#1941 — the attempt deadline matches the API's 900 s request timeout, so a long run
+# is answered by the API itself and not cut by Scheduler while the handler keeps running.
+run "attempt_deadline_900s" {
+  command = plan
+
+  assert {
+    condition     = google_cloud_scheduler_job.sync.attempt_deadline == "900s"
+    error_message = "the sync-inaturalist job's attempt_deadline must be 900s (ecofolk-infra#279)"
+  }
+}

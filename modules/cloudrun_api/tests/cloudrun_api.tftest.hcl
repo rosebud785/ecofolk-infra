@@ -113,8 +113,8 @@ run "container_settings" {
   }
 
   assert {
-    condition     = google_cloud_run_v2_service.api.template[0].timeout == "60s"
-    error_message = "request timeout must be 60s"
+    condition     = google_cloud_run_v2_service.api.template[0].timeout == "900s"
+    error_message = "request timeout must be 900s (ecofolk-infra#279)"
   }
 
   assert {

@@ -329,33 +329,33 @@ QA-measured; re-check them on the live page when Andy is ready to compare costs,
 
 | Key | URL | How read |
 | - | - | - |
-| CF-REG | https://developers.cloudflare.com/registrar/ | docs source |
-| CF-FAQ | https://developers.cloudflare.com/registrar/faq/ | docs source |
-| CF-XFER-IN | https://developers.cloudflare.com/registrar/get-started/transfer-domain-to-cloudflare/ | docs source |
-| CF-XFER-OUT | https://developers.cloudflare.com/registrar/account-options/transfer-out-from-cloudflare/ | docs source |
-| CF-TLD | https://developers.cloudflare.com/registrar/top-level-domains/ | docs source |
-| CF-TLD-POLICY | https://www.cloudflare.com/tld-policies/ | search excerpt |
-| CF-NS | https://developers.cloudflare.com/dns/nameservers/update-nameservers/ | docs source |
-| CF-PAGES | https://developers.cloudflare.com/pages/configuration/custom-domains/ | docs source |
-| CF-USSL | https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/ | docs source |
-| CF-VALIDITY | https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/ | docs source |
-| CF-ORIGIN-CLOUD | https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/advanced-settings/custom-origin/ | docs source |
-| CF-ORIGIN-RULES | https://developers.cloudflare.com/rules/origin-rules/ | docs source |
-| CF-SNIPPETS | https://developers.cloudflare.com/rules/snippets/ | docs source |
-| CF-WORKERS-FETCH | https://developers.cloudflare.com/workers/runtime-apis/fetch/ | docs source |
-| CF-WORKERS-PRICING | https://developers.cloudflare.com/workers/platform/pricing/ | docs source |
-| CF-LIMITS | https://developers.cloudflare.com/workers/platform/limits/ | read directly 2026-10-14 |
-| CF-REGIONAL | https://developers.cloudflare.com/data-localization/regional-services/ | read directly 2026-10-14 |
-| CF-DLS | https://developers.cloudflare.com/data-localization/ | read directly 2026-10-14 |
-| GCP-RUN-QUOTAS | https://docs.cloud.google.com/run/quotas | read directly 2026-10-14 |
-| GCP-RUN-LOC | https://docs.cloud.google.com/run/docs/locations | search excerpt |
-| GCP-RUN-MAP | https://docs.cloud.google.com/run/docs/mapping-custom-domains | read directly 2026-10-14 |
-| GCP-RUN-SEC | https://docs.cloud.google.com/run/docs/securing/security | search excerpt |
-| GCP-RUN-HTTPS | https://docs.cloud.google.com/run/docs/triggering/https-request | search excerpt |
-| GCP-LB-REGIONAL | https://docs.cloud.google.com/load-balancing/docs/https/setting-up-reg-ext-https-serverless | search excerpt |
-| GCP-CERTMGR | https://docs.cloud.google.com/certificate-manager/docs/overview | read directly 2026-10-14 |
-| GCP-LB-PRICE | https://cloud.google.com/load-balancing/pricing | measured by cloud QA 2026-10-14 (per-region JSON) |
-| GCP-LB-PRICE-ANN | https://cloud.google.com/load-balancing/pricing-announce | search excerpt |
-| GCP-NET-PRICE | https://cloud.google.com/vpc/network-pricing | measured by cloud QA 2026-10-14 (per-region JSON) |
-| GCP-UPTIME | https://docs.cloud.google.com/monitoring/uptime-checks | read directly 2026-10-14 |
-| GCP-UPTIME-CHARTS | https://docs.cloud.google.com/monitoring/charts/uptime-charts | search excerpt (page title only); not relied on |
+| CF-REG | <https://developers.cloudflare.com/registrar/> | docs source |
+| CF-FAQ | <https://developers.cloudflare.com/registrar/faq/> | docs source |
+| CF-XFER-IN | <https://developers.cloudflare.com/registrar/get-started/transfer-domain-to-cloudflare/> | docs source |
+| CF-XFER-OUT | <https://developers.cloudflare.com/registrar/account-options/transfer-out-from-cloudflare/> | docs source |
+| CF-TLD | <https://developers.cloudflare.com/registrar/top-level-domains/> | docs source |
+| CF-TLD-POLICY | <https://www.cloudflare.com/tld-policies/> | search excerpt |
+| CF-NS | <https://developers.cloudflare.com/dns/nameservers/update-nameservers/> | docs source |
+| CF-PAGES | <https://developers.cloudflare.com/pages/configuration/custom-domains/> | docs source |
+| CF-USSL | <https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/> | docs source |
+| CF-VALIDITY | <https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/> | docs source |
+| CF-ORIGIN-CLOUD | <https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/advanced-settings/custom-origin/> | docs source |
+| CF-ORIGIN-RULES | <https://developers.cloudflare.com/rules/origin-rules/> | docs source |
+| CF-SNIPPETS | <https://developers.cloudflare.com/rules/snippets/> | docs source |
+| CF-WORKERS-FETCH | <https://developers.cloudflare.com/workers/runtime-apis/fetch/> | docs source |
+| CF-WORKERS-PRICING | <https://developers.cloudflare.com/workers/platform/pricing/> | docs source |
+| CF-LIMITS | <https://developers.cloudflare.com/workers/platform/limits/> | read directly 2026-10-14 |
+| CF-REGIONAL | <https://developers.cloudflare.com/data-localization/regional-services/> | read directly 2026-10-14 |
+| CF-DLS | <https://developers.cloudflare.com/data-localization/> | read directly 2026-10-14 |
+| GCP-RUN-QUOTAS | <https://docs.cloud.google.com/run/quotas> | read directly 2026-10-14 |
+| GCP-RUN-LOC | <https://docs.cloud.google.com/run/docs/locations> | search excerpt |
+| GCP-RUN-MAP | <https://docs.cloud.google.com/run/docs/mapping-custom-domains> | read directly 2026-10-14 |
+| GCP-RUN-SEC | <https://docs.cloud.google.com/run/docs/securing/security> | search excerpt |
+| GCP-RUN-HTTPS | <https://docs.cloud.google.com/run/docs/triggering/https-request> | search excerpt |
+| GCP-LB-REGIONAL | <https://docs.cloud.google.com/load-balancing/docs/https/setting-up-reg-ext-https-serverless> | search excerpt |
+| GCP-CERTMGR | <https://docs.cloud.google.com/certificate-manager/docs/overview> | read directly 2026-10-14 |
+| GCP-LB-PRICE | <https://cloud.google.com/load-balancing/pricing> | measured by cloud QA 2026-10-14 (per-region JSON) |
+| GCP-LB-PRICE-ANN | <https://cloud.google.com/load-balancing/pricing-announce> | search excerpt |
+| GCP-NET-PRICE | <https://cloud.google.com/vpc/network-pricing> | measured by cloud QA 2026-10-14 (per-region JSON) |
+| GCP-UPTIME | <https://docs.cloud.google.com/monitoring/uptime-checks> | read directly 2026-10-14 |
+| GCP-UPTIME-CHARTS | <https://docs.cloud.google.com/monitoring/charts/uptime-charts> | search excerpt (page title only); not relied on |

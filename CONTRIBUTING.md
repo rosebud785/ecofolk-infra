@@ -4,31 +4,6 @@ This repo is **public**. Nothing in it may hold a secret, and no pull-request pa
 credentials (see [README.md](README.md)). Run the checks in README's *Running the checks locally*
 before you push.
 
-## How a change lands
-
-1. **Branch and open a pull request.** Cloud workers use a `claude/*` branch; everyone else a short
-   branch off `main`. The PR body names the issue it delivers (`Delivers #N`), and lists any
-   `# LOCAL FOLLOW-UP:` binding the change needs (see *The boundary*).
-2. **CI runs on the PR.** The checks are `fmt`, `tf-docs`, `validate`, `tf-test`, `dashboard-json`,
-   `tflint`, `region-pin`, `restore-script`, `workflow-guard`, `secret-scan`, `policy`, `trivy` and
-   `load-test`. None of them can reach GCP.
-3. **A change under `environments/` or `modules/` gets a plan record at its head.** `infra-plan.yml`
-   (a manual `workflow_dispatch` on `main`, naming the PR) posts a `plan-record:` comment for the PR's
-   head commit, plus a names-only dev plan summary. Without one for the exact head, the apply on merge
-   refuses. A merged PR can never get one afterwards, and any further merge of `main` into the branch
-   needs a new one.
-4. **QA passes the head.** A QA session posts `QA PASS <head sha>`. After any change to the head, QA
-   passes it again, or carries the pass forward when the only change is a merge of `main`.
-5. **An Architect stamp, only where it is required.** Changes to the surface paths listed in
-   [CODEOWNERS](CODEOWNERS) need `ARCHITECT APPROVED <sha>`. A schedule or alert change that touches no
-   surface path needs QA PASS and green CI only (Architect, on #200).
-6. **Merge.** The reviewed PR is merged locally with `merge-reviewed-pr.sh`, as one squashed commit on
-   `main`. Not during an open Cloud Shell IAM sitting, and not between 22:15 and 04:45 CT (#192).
-7. **Dev applies on its own.** Merging to `main` runs `infra-apply.yml`, which re-plans and refuses
-   unless its plan matches the plan record for the merged head.
-8. **Prod is never applied by CI.** Andy applies prod from Cloud Shell, as an attended plan reviewed by
-   the Deployer and then typed `APPLY`: see [docs/runbook.md §12](docs/runbook.md#12-applying-prod-terraform-ecofolk-infra284).
-
 ## The boundary
 
 These hold for every change, by a person or a cloud worker:
@@ -43,10 +18,39 @@ These hold for every change, by a person or a cloud worker:
   `pull_request_target`, and every `uses:` is pinned to a full commit SHA with a version comment
   (`scripts/check-workflows.sh`).
 - **Cloud workers push to `claude/*` branches only**, never to `main`. Changes reach `main` only through
-  a reviewed PR, merged locally. Real `plan`/`apply` runs only from `main` (README: *Plan and apply*), so a PR proves
-  itself with the checks: `terraform test` with `mock_provider`, policy, lint, region pin.
+  a reviewed PR, merged locally. Nothing applies from a PR, and a plan runs from `main` only (README: *Plan
+  and apply*): `infra-plan.yml` plans a PR's head on request, and a PR otherwise proves itself with the checks:
+  `terraform test` with `mock_provider`, policy, lint, region pin.
 - **Region:** `northamerica-northeast1` for everything regional (`scripts/check-region-pin.sh`).
 - **Docs:** a module change regenerates its README block (`bash scripts/check-tf-docs.sh --fix`).
+
+## How a change lands
+
+1. **Branch and open a pull request.** Cloud workers use a `claude/*` branch; everyone else a short
+   branch off `main`. The PR body names the issue it delivers (`Delivers #N`), and lists any local
+   follow-up binding the change needs (see *The boundary*).
+2. **CI runs on the PR.** The checks are `fmt`, `tf-docs`, `validate`, `tf-test`, `dashboard-json`,
+   `tflint`, `region-pin`, `restore-script`, `workflow-guard`, `secret-scan`, `policy`, `trivy` and
+   `load-test`. None of them can reach GCP.
+3. **A change under `environments/` or `modules/` gets a plan record at its head.** `infra-plan.yml`
+   (a manual `workflow_dispatch` on `main`, naming the PR) posts a `plan-record:` comment for the PR's
+   head commit, plus a names-only dev plan summary. When the plan has changes, the apply on merge
+   refuses without a record for the exact head. A merged PR can never get one afterwards, and any
+   further merge of `main` into the branch needs a new one.
+4. **QA passes the head.** A QA session posts `QA PASS <head sha>`. After any change to the head, QA
+   passes it again, or carries the pass forward when the only change is a merge of `main`.
+5. **An Architect stamp, only where it is required.** Changes to the surface paths listed in
+   [CODEOWNERS](CODEOWNERS) need `ARCHITECT APPROVED <sha>`. A schedule or alert change that touches no
+   surface path needs QA PASS and green CI only (Architect, on #200).
+6. **Keep the branch up to date with `main`.** Branch protection requires it. Merge `main` into the
+   branch; never rebase it (Architect, on #220).
+7. **Merge.** The reviewed PR is merged locally with `merge-reviewed-pr.sh`, as one squashed commit on
+   `main`. Not during an open Cloud Shell IAM sitting, and not between 22:15 and 04:45 CT (#192).
+8. **Dev applies on its own.** A merge that changes `environments/**`, `modules/**` or
+   `infra-apply.yml` runs `infra-apply.yml`, which re-plans. If the plan has changes, it refuses
+   unless the plan matches the plan record for the merged head.
+9. **Prod is never applied by CI.** Andy applies prod from Cloud Shell, as an attended plan reviewed by
+   the Deployer and then typed `APPLY`: see [docs/runbook.md §12](docs/runbook.md#12-applying-prod-terraform-ecofolk-infra284).
 
 ## Copying anything in from a private repo
 

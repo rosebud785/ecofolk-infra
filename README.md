@@ -56,6 +56,19 @@ applied by CI, and `ecofolk-prod` stays unlinked from billing until go-live.
 
 Who applies prod Terraform, how and why: [docs/runbook.md §12](docs/runbook.md#12-applying-prod-terraform-ecofolk-infra284).
 
+## Docs
+
+| File | What it is for |
+| - | - |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How a change lands, and the rules every change follows (no credentials, no IAM, public repo) |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability privately, and what is in scope |
+| [docs/runbook.md](docs/runbook.md) | The production runbook: deploy, rollback, restore, rotate a secret, and the one-off pastes |
+| [docs/go-live-checklist.md](docs/go-live-checklist.md) | Every go-live step for qa and prod, in order |
+| [docs/dns-and-certs.md](docs/dns-and-certs.md) | Who holds the domain and what happens when the certificate expires |
+| [docs/alerting-policy.md](docs/alerting-policy.md) | The rules the alerts in `modules/monitoring` depend on |
+| [docs/cost-model.md](docs/cost-model.md) | A month of 20 users after the credit, with its line-by-line data in [`cost-model.csv`](docs/cost-model.csv) |
+| [docs/reference-data-cost.md](docs/reference-data-cost.md) | How much reference data the ingest jobs pull in, and what it costs on Cloud SQL |
+
 ## QA namespace (#13)
 
 QA is a namespace inside `ecofolk-dev`, not a third project (Andy, 2026-10-09). `environments/qa` is its

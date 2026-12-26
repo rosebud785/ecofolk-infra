@@ -4,6 +4,31 @@ This repo is **public**. Nothing in it may hold a secret, and no pull-request pa
 credentials (see [README.md](README.md)). Run the checks in README's *Running the checks locally*
 before you push.
 
+## How a change lands
+
+1. **Branch and open a pull request.** Cloud workers use a `claude/*` branch; everyone else a short
+   branch off `main`. The PR body names the issue it delivers (`Delivers #N`), and lists any
+   `# LOCAL FOLLOW-UP:` binding the change needs (see *The boundary*).
+2. **CI runs on the PR.** The checks are `fmt`, `tf-docs`, `validate`, `tf-test`, `dashboard-json`,
+   `tflint`, `region-pin`, `restore-script`, `workflow-guard`, `secret-scan`, `policy`, `trivy` and
+   `load-test`. None of them can reach GCP.
+3. **A change under `environments/` or `modules/` gets a plan record at its head.** `infra-plan.yml`
+   (a manual `workflow_dispatch` on `main`, naming the PR) posts a `plan-record:` comment for the PR's
+   head commit, plus a names-only dev plan summary. Without one for the exact head, the apply on merge
+   refuses. A merged PR can never get one afterwards, and any further merge of `main` into the branch
+   needs a new one.
+4. **QA passes the head.** A QA session posts `QA PASS <head sha>`. After any change to the head, QA
+   passes it again, or carries the pass forward when the only change is a merge of `main`.
+5. **An Architect stamp, only where it is required.** Changes to the surface paths listed in
+   [CODEOWNERS](CODEOWNERS) need `ARCHITECT APPROVED <sha>`. A schedule or alert change that touches no
+   surface path needs QA PASS and green CI only (Architect, on #200).
+6. **Merge.** The reviewed PR is merged locally with `merge-reviewed-pr.sh`, as one squashed commit on
+   `main`. Not during an open Cloud Shell IAM sitting, and not between 22:15 and 04:45 CT (#192).
+7. **Dev applies on its own.** Merging to `main` runs `infra-apply.yml`, which re-plans and refuses
+   unless its plan matches the plan record for the merged head.
+8. **Prod is never applied by CI.** Andy applies prod from Cloud Shell, as an attended plan reviewed by
+   the Deployer and then typed `APPLY`: see [docs/runbook.md §12](docs/runbook.md#12-applying-prod-terraform-ecofolk-infra284).
+
 ## The boundary
 
 These hold for every change, by a person or a cloud worker:
@@ -13,7 +38,8 @@ These hold for every change, by a person or a cloud worker:
 - **No IAM.** No `google_*_iam_*`, `google_service_account_key`, Workload Identity pools or providers,
   or billing bindings. When a change needs one, leave a `# LOCAL FOLLOW-UP:` comment naming the binding
   and list it in the PR body; a local session adds it.
-- **No `id-token`.** No workflow but `infra-apply.yml` holds `id-token: write`, no workflow uses
+- **No `id-token`.** No workflow outside the allowlist in `scripts/check-workflows.sh` (`infra-apply.yml`,
+  `infra-plan.yml`, `deploy-app.yml` and `wif-probe.yml`) holds `id-token: write`, no workflow uses
   `pull_request_target`, and every `uses:` is pinned to a full commit SHA with a version comment
   (`scripts/check-workflows.sh`).
 - **Cloud workers push to `claude/*` branches only**, never to `main`. Changes reach `main` only through

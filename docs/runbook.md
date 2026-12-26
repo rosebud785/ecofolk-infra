@@ -1193,9 +1193,11 @@ says "This workflow never touches environments/prod."
 
 1. Andy runs the paste in Cloud Shell. It runs `terraform plan -out=<planfile>` and prints the plan
    summary (adds, changes, destroys) first.
-2. Andy reads the summary against the changes the paste allows. The paste refuses, before the APPLY
-   prompt, if the plan holds anything outside that scope.
-3. Andy types `APPLY`. The paste then applies **that saved plan file**, never a bare `apply`.
+2. The plan output goes to the SME. The Deployer checks it against the changes the paste allows and
+   gives GO. The paste itself also refuses, before the APPLY prompt, if the plan holds anything outside
+   that scope. On a STOP, nothing is re-run: the output goes back through the SME.
+3. Only after the Deployer's GO, Andy types `APPLY`. The paste then applies **that saved plan file**,
+   never a bare `apply`.
 4. The read-back is posted on the issue, and the Deployer verifies it.
 
 **Why.** From the Architect's ruling on infra#219 (P3, §1, 2026-12-08,
@@ -1206,9 +1208,6 @@ says "This workflow never touches environments/prod."
   impersonation path that exists between sittings for no reason."
 - Andy is already the project owner, so this route needs no grant.
 - The saved-plan guardrail is the same discipline as dev's plan record, done by hand.
-
-The GCP pipeline design kept `tf-apply`'s broad roles for the dev project only, with prod to be reviewed
-again at go-live. The infra#219 ruling is that review.
 
 **Revisit when** prod applies have to run unattended, or become frequent. A narrow, impersonation-only
 identity gets designed then, not copied from dev.

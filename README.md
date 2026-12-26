@@ -52,6 +52,10 @@ credentials and need none, and prove a change with the checks below (`terraform 
 providers, policy, lint). Dev is applied from `main` by `infra-apply.yml`; `environments/prod` is never
 applied by CI, and `ecofolk-prod` stays unlinked from billing until go-live.
 
+## Deploying
+
+Who applies prod Terraform, how and why: [docs/runbook.md §12](docs/runbook.md#12-applying-prod-terraform-ecofolk-infra284).
+
 ## QA namespace (#13)
 
 QA is a namespace inside `ecofolk-dev`, not a third project (Andy, 2026-10-09). `environments/qa` is its

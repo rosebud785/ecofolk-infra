@@ -14,6 +14,7 @@ Scope of this draft:
 | [Restore](#3-restore-from-the-nightly-export) | drafted, with commands from ecofolk-infra#2 and ecofolk-infra#3 |
 | [Rotate](#4-rotate-a-secret-manager-held-credential) | drafted, generic shape |
 | [Go-live checklist](#5-go-live-checklist) | ordering rules only; grows as go-live steps are learned |
+| [Applying prod Terraform](#12-applying-prod-terraform-ecofolk-infra284) | records the route in use (infra#219, ecofolk#1941); not a drafted plan |
 
 Rules for every procedure:
 
@@ -1174,3 +1175,40 @@ the ruling on ecofolk#1547 (c7530809964):
   does not exist yet.
 - **A legacy role** (`editor`, `content_admin`): no CLI change. Removing it changes the role, and for `content_admin`
   also removes editor, reviewer and moderator, so it goes to Andy through the SME.
+
+---
+
+## 12. Applying prod Terraform (ecofolk-infra#284)
+
+This records the route already in use for prod (infra#219, ecofolk#1941). It adds no new procedure.
+
+**Who.** Andy only, with his own credentials. Agents write and QA the paste, and the Deployer verifies
+the read-back afterwards. There is no `tf-apply` service account on prod.
+
+**From where.** Cloud Shell. CI never plans or applies `environments/prod`: it only validates it
+(`scripts/check-workflows.sh` rule 5, ecofolk-infra#88, pipeline design §6.2), and `infra-apply.yml`
+says "This workflow never touches environments/prod."
+
+**How.**
+
+1. Andy runs the paste in Cloud Shell. It runs `terraform plan -out=<planfile>` and prints the plan
+   summary (adds, changes, destroys) first.
+2. Andy reads the summary against the changes the paste allows. The paste refuses, before the APPLY
+   prompt, if the plan holds anything outside that scope.
+3. Andy types `APPLY`. The paste then applies **that saved plan file**, never a bare `apply`.
+4. The read-back is posted on the issue, and the Deployer verifies it.
+
+**Why.** From the Architect's ruling on infra#219 (P3, §1, 2026-12-08,
+[comment](https://github.com/rosebud785/ecofolk-infra/issues/219#issuecomment-7523317121)):
+
+- CI never applies prod, so every prod apply is an attended sitting anyway. A standing identity holding
+  `editor` plus IAM-admin and Secret Manager admin "would only add attack surface: a key or an
+  impersonation path that exists between sittings for no reason."
+- Andy is already the project owner, so this route needs no grant.
+- The saved-plan guardrail is the same discipline as dev's plan record, done by hand.
+
+The GCP pipeline design kept `tf-apply`'s broad roles for the dev project only, with prod to be reviewed
+again at go-live. The infra#219 ruling is that review.
+
+**Revisit when** prod applies have to run unattended, or become frequent. A narrow, impersonation-only
+identity gets designed then, not copied from dev.

@@ -19,9 +19,16 @@ before you push.
    needs a new one.
 4. **QA passes the head.** A QA session posts `QA PASS <head sha>`. After any change to the head, QA
    passes it again, or carries the pass forward when the only change is a merge of `main`.
-5. **An Architect stamp, only where it is required.** Changes to the surface paths listed in
-   [CODEOWNERS](CODEOWNERS) need `ARCHITECT APPROVED <sha>`. A schedule or alert change that touches no
-   surface path needs QA PASS and green CI only (Architect, on #200).
+5. **An Architect stamp, only where it is required.** A change needs `ARCHITECT APPROVED <sha>` when
+   either of these holds (Architect, on #200 and #285):
+   - it changes a path listed in [CODEOWNERS](CODEOWNERS) (the gate and workflow surface); or
+   - it touches, wherever it is, IAM, Workload Identity Federation or service accounts; network or
+     firewall; secrets; or anything that can destroy data (deletion protection, backups, a replace on a
+     stateful resource). The scope is what the change does, not where it sits: such a change can live in
+     any module or environment, and CODEOWNERS cannot list it.
+
+   A schedule or alert change that touches neither needs QA PASS and green CI only. When in doubt, ask
+   for a stamp.
 6. **Merge.** The reviewed PR is merged locally with `merge-reviewed-pr.sh`, as one squashed commit on
    `main`. Not during an open Cloud Shell IAM sitting, and not between 22:15 and 04:45 CT (#192).
 7. **Dev applies on its own.** Merging to `main` runs `infra-apply.yml`, which re-plans and refuses

@@ -26,9 +26,10 @@ This repository's Terraform (`environments/`, `modules/`), its GitHub Actions wo
 (`.github/workflows/`), its policy guards (`policy/`: cost, IAM and secrets), and its scripts (`scripts/`,
 `tools/`, `load/`).
 
-The EcoFolk application has its own repository. A problem in the app itself belongs there, not here.
+A problem in the EcoFolk app or website (ecofolk.org) can also be reported here, privately, the same
+way, until the app has its own public repository.
 
 ## What to expect
 
-A maintainer reads each private report and replies in the report. This is a small project, so there is
+Private reports are read, and we reply in the report when we can. This is a small project, so there is
 no response-time guarantee.

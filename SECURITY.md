@@ -23,7 +23,8 @@ Treat the value as exposed the moment it was pushed: it needs rotating before an
 ## What is in scope
 
 This repository's Terraform (`environments/`, `modules/`), its GitHub Actions workflows
-(`.github/workflows/`), and its scripts (`scripts/`, `tools/`, `load/`).
+(`.github/workflows/`), its policy guards (`policy/`: cost, IAM and secrets), and its scripts (`scripts/`,
+`tools/`, `load/`).
 
 The EcoFolk application has its own repository. A problem in the app itself belongs there, not here.
 

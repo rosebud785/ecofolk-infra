@@ -46,11 +46,11 @@ the `gcp-dev` Environment. PRs run `fmt`, `validate`, `tf-test`, `dashboard-json
 
 ## Plan and apply: only from `main`, locally
 
-A real `terraform plan` or `apply` runs only from `main`, after a reviewed PR has been merged locally
-(`merge-reviewed-pr.sh`, E6). Never from a PR, a `claude/*` branch or a cloud session: they hold no
-credentials and need none, and prove a change with the checks below (`terraform test` against mock
-providers, policy, lint). Dev is applied from `main` by `infra-apply.yml`; `environments/prod` is never
-applied by CI, and `ecofolk-prod` stays unlinked from billing until go-live.
+Nothing applies from a PR, a `claude/*` branch or a cloud session, and a real `terraform plan` runs only
+from `main`: `infra-plan.yml` plans an open PR's head on request (CONTRIBUTING: *How a change lands*), and
+the PR otherwise proves itself with the checks (`terraform test` against mock providers, policy, lint).
+Dev is applied from `main` by `infra-apply.yml` after the reviewed PR is merged locally (`merge-reviewed-pr.sh`,
+E6); `environments/prod` is never applied by CI, and `ecofolk-prod` stays unlinked from billing until go-live.
 
 ## Deploying
 

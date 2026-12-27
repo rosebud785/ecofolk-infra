@@ -3,10 +3,10 @@
 # google_sql_user (ecofolk#1169 narrows that: only a CLOUD_IAM_* user, no password).
 # Issue #2 AC (Architect consolidated AC, 2026-10-16): the maintenance window (Sun 05:00 CT), the backup
 # start (05:30 CT), PITR on with 7 days of logs in dev and prod, deletion_protection defaulting to true
-# (above), the export bucket's 30-day lifecycle and enforced public access prevention, and the export
+# (above), the export bucket's 21-day lifecycle (30 until ecofolk-infra#294) and enforced public access prevention, and the export
 # job's service account coming from a variable with no IAM in the module.
 # Issue #96 (Architect cloud spec, 2026-10-19): the lifecycle deletes noncurrent versions only (ARCHIVED,
-# 30 days noncurrent, at least 7 newer versions), and no lifecycle rule can select the LIVE export.
+# 21 days noncurrent, at least 7 newer versions), and no lifecycle rule can select the LIVE export.
 mock_provider "google" {}
 
 variables {
@@ -397,7 +397,7 @@ run "export_bucket_has_no_lifecycle_rule_that_can_select_the_live_export" {
   }
 }
 
-run "export_bucket_deletes_noncurrent_versions_after_30_days_keeping_7" {
+run "export_bucket_deletes_noncurrent_versions_after_21_days_keeping_7" {
   command = plan
 
   assert {
@@ -416,8 +416,8 @@ run "export_bucket_deletes_noncurrent_versions_after_30_days_keeping_7" {
   }
 
   assert {
-    condition     = one(google_storage_bucket.sql_exports.lifecycle_rule[0].condition).days_since_noncurrent_time == 30
-    error_message = "noncurrent versions must be deleted 30 days after they were superseded"
+    condition     = one(google_storage_bucket.sql_exports.lifecycle_rule[0].condition).days_since_noncurrent_time == 21
+    error_message = "noncurrent versions must be deleted 21 days after they were superseded (30 before ecofolk-infra#294)"
   }
 
   assert {

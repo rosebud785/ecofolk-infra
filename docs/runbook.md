@@ -723,6 +723,10 @@ Dev runs on its own. `env=prod` waits for Andy's Approve on the `gcp-prod` Envir
 (resolve, build and deploy each name it; `tools` names none). Rollback is a re-run with an older main sha; the run
 prints the previous serving revision and the one-line traffic rollback.
 
+**What an Approve means.** An Approve on `gcp-prod` for a deploy that runs a migration which changes existing data
+(anything beyond adding a new table, column, index or view) is **an approval to change user data**, not only to deploy
+code. Say so in the request for that Approve.
+
 **Before the first prod run**, all of these, or step 1 or `resolve` refuses:
 
 - prod applied, and the identity paste below run for `ecofolk-prod`;

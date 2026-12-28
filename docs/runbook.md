@@ -1215,3 +1215,61 @@ says "This workflow never touches environments/prod."
 
 **Revisit when** prod applies have to run unattended, or become frequent. A narrow, impersonation-only
 identity gets designed then, not copied from dev.
+
+---
+
+## 13. The `ecofolk-prod` spend cap: what it is, what happens at the limit, how to lift or change it (ecofolk#1839)
+
+This records a console setting, not a Terraform resource: Andy created it by hand in the Google Cloud console on
+2026-12-17, after the billing upgrade (ecofolk#1822). Nothing in `environments/prod` creates or manages it, so a
+Terraform apply neither adds nor removes it. Nothing here was read from Google Cloud for this section; the facts are
+from the record on ecofolk#1839 and the Architect's limits on ecofolk#1822. Console menu names marked **TO CONFIRM**
+are from that record and have not been checked against the live page.
+
+### 13.1 What it is
+
+| | |
+| - | - |
+| **Name** | `ecofolk-prod Cloud Run cap` |
+| **Type** | Spend cap enforcement (a budget that acts, not only warns) |
+| **Scope** | project `ecofolk-prod`, service Cloud Run only (the API server) |
+| **Amount** | **$35** a month |
+| **Resets** | the first of each month (the first reset after setting it is 2027-01-01) |
+| **Warning emails** | at 50%, 80% and 100% of the cap: $17.50, $28 and $35 |
+
+It is the only limit on production's server cost until the Architect's own switch for everything in production
+(ecofolk-infra#270) is in place. A normal month for production is about $12 in total.
+
+### 13.2 What happens when it is hit
+
+- **Google stops the live site's server** (the Cloud Run API) once its cost in the month passes $35.
+- **Nothing is deleted, and billing is never cut.** The database and the stored photos stay as they are, and they keep
+  costing money for the rest of the month (the Architect allowed up to about $12).
+- **Google's cost figures run late,** by up to about a day, so the stop can come after $35 has been passed.
+- **What users see:** the app's API stops answering until the cap is lifted or the month rolls over. **TO CONFIRM**
+  (by the Deployer, at the first stop or in a rehearsal, never by forcing one in prod): whether the service comes back
+  by itself after the cap is raised, or needs a redeploy or a traffic setting restored.
+
+### 13.3 How Andy lifts or changes it
+
+Only Andy can do this: the budget sits on the billing account he owns. It is done in the browser, with the SME, not from
+a terminal.
+
+1. Open the Google Cloud console, **Billing**, then **Budgets & alerts** (the Architect's wording on ecofolk#1822).
+   **TO CONFIRM** the exact menu path on the page.
+2. Open the budget named `ecofolk-prod Cloud Run cap`.
+3. **To change the amount:** edit the budget, set the new monthly amount, and save. **To lift the cap:** delete the
+   budget, or set a higher amount. Prefer a higher amount over deleting it: deleting removes the only limit on
+   production's server cost. **TO CONFIRM** which of the two the page offers for a spend-cap budget.
+4. Check the budget in the list shows the new amount. If the page won't allow the change, stop and tell the SME.
+5. If the site was stopped, tell the Deployer, who checks the API is serving again (see **TO CONFIRM** in 13.2).
+6. Record the change, and the reason, on ecofolk#1839 or a new issue, so the next reader knows why the figure moved.
+
+**Do not** raise or lift it to get past a bill you do not understand. A stop at $35 in a month that normally costs about
+$12 means something is wrong, and the stop is the point of the cap: find out why first.
+
+### 13.4 Where the budgets are written down
+
+The cap is one of the owner's budgets, kept in his budget register (entries B8, the trial credit, and B9, the
+account-wide budget). The billing upgrade was done on 2026-12-17, just before the cap was created, and the trial credit
+still shows on the Credits page afterwards. Keep that register in step with this section when the cap changes.

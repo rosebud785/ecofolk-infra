@@ -1,0 +1,14 @@
+// ecofolk-infra#287: markdownlint-cli2 config. Defaults on; each rule turned off below breaks by design.
+{
+  "config": {
+    "default": true,
+    // Wide tables and ~120-character prose lines are this repo's style (terraform-docs tables cannot be wrapped).
+    "MD013": false,
+    // Table column alignment: terraform-docs emits compact tables and docs.yml fails on any drift from them.
+    "MD060": false,
+    // Angle-bracket placeholders (<date>, <name>, <project>) in runbook prose and terraform-docs tables parse as HTML.
+    "MD033": false
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["**/node_modules/**", "**/.terraform/**"]
+}

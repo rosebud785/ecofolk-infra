@@ -118,6 +118,20 @@ jobs:
       - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
       - run: tflint --recursive
 
+  # ecofolk-infra#287: markdownlint over every committed .md file, config in .markdownlint-cli2.jsonc.
+  # markdownlint-cli2 v0.24.2 runs from its Docker Hub image, pinned by digest (no third-party action: the repo's
+  # allowed-actions list has none for it). Read-only mount, no network, so the container can only read the checkout.
+  # A bump is a deliberate edit of MDL_IMAGE.
+  markdownlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MDL_IMAGE: docker.io/davidanson/markdownlint-cli2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889 # v0.24.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: markdownlint-cli2 (digest-pinned image)
+        run: docker run --rm --network none -v "$PWD:/workdir:ro" "$MDL_IMAGE" "**/*.md"
+
   region-pin:
     runs-on: ubuntu-latest
     timeout-minutes: 10

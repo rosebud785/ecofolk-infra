@@ -1,5 +1,7 @@
 # modules/idle_sit_sweep (ecofolk-infra#17, cloud part of ecofolk#460)
 
+<!-- markdownlint-disable-file MD037 -- the generated variables table quotes the cron default "0 */2 * * *", which parses as emphasis; terraform-docs owns that block (ecofolk-infra#287) -->
+
 One Cloud Scheduler job, `idle-sit-sweep`, that POSTs `{api_url}/internal/sweep-idle-sits` so the API
 closes idle sits. Terraform half only; the endpoint's token check is ecofolk#1092.
 

@@ -3,7 +3,7 @@
 Terraform for the EcoFolk GCP environments (BUILD_PLAN §11.1). Public repo: nothing here may hold a
 secret, and no pull-request path may obtain cloud credentials (`scripts/check-workflows.sh`).
 
-```
+```text
 environments/dev/    root module, project ecofolk-dev; applied keyless from main (.github/workflows/infra-apply.yml)
 environments/qa/     root module, the QA/test namespace inside ecofolk-dev (#13): own state prefix `qa`, its own Cloud Run
                      service and database on dev's network and SQL instance; never applied by CI

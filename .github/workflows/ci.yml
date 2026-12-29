@@ -146,6 +146,9 @@ jobs:
       # ecofolk#1417: the smoke's image-index check and the sha input check, each run as
       # committed in deploy-app.yml against known-wrong inputs (no network, no secret).
       - run: bash scripts/tests/test_deploy_app_tasks.sh
+      # ecofolk-infra#304: the image build's retry block as committed, against a stub docker: a registry 429 is
+      # retried (3 attempts), any other failure is not.
+      - run: bash scripts/tests/test_deploy_app_build_retry.sh
       # ecofolk-infra#256: wif-probe.yml's own run blocks against a stub curl: only Google's trust refusal passes.
       - run: bash scripts/tests/test_wif_probe.sh
       # ecofolk-infra#162: the PR-time plan's static refusals, its names-only comment and hash, and the apply's

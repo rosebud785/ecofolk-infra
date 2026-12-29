@@ -11,7 +11,8 @@
 #
 # ecofolk-infra#299: with var.versioning_enabled (prod) the bucket keeps every overwritten or deleted object as a
 # noncurrent version, and one more rule deletes a version only when it is ARCHIVED (noncurrent) and has been
-# noncurrent for var.noncurrent_version_retention_days (30). It never selects a live object. Off (the default) in
+# noncurrent for var.noncurrent_version_retention_days (14; 14 + the 7-day soft delete = about 21 days, the Privacy
+# page's "about three weeks", #302). It never selects a live object. Off (the default) in
 # dev and qa, which are unchanged.
 #
 # Soft delete is declared explicitly (7 days) as a cheap safety net against a bad sweep.

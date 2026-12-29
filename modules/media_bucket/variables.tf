@@ -35,9 +35,12 @@ variable "versioning_enabled" {
   description = "Keep overwritten and deleted objects as noncurrent versions, deleted after noncurrent_version_retention_days. Off in dev and qa; prod turns it on."
 }
 
+# 14 days here + the bucket's 7-day soft delete (soft_delete_seconds in main.tf) = about 21 days until deleted media is
+# fully gone. That is what the Privacy page promises ("within about three weeks") and what ecofolk-infra#294 set
+# for the export bucket's noncurrent versions (21 days), so the three can't drift apart (Architect, #302).
 variable "noncurrent_version_retention_days" {
   type        = number
-  default     = 30
+  default     = 14
   description = "Days a noncurrent version is kept before the lifecycle rule deletes it. Only used with versioning_enabled."
 
   validation {

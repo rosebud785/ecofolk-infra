@@ -132,8 +132,8 @@ run "prod_denies_maintenance_over_launch_and_versions_media" {
   }
 
   assert {
-    condition     = module.media_bucket.protections.versioning_enabled == true && module.media_bucket.protections.noncurrent_delete_days == [30]
-    error_message = "prod media bucket must be versioned, deleting noncurrent versions after 30 days"
+    condition     = module.media_bucket.protections.versioning_enabled == true && module.media_bucket.protections.noncurrent_delete_days == [14]
+    error_message = "prod media bucket must be versioned, deleting noncurrent versions after 14 days (14 + the 7-day soft delete = about 21 days, the Privacy page's three weeks)"
   }
 }
 

@@ -228,7 +228,7 @@ run "env_refuses_staging" {
 }
 
 # ecofolk-infra#299: versioning is off by default (dev and qa unchanged) and on for prod, with one more rule that
-# deletes only ARCHIVED (noncurrent) versions after 30 days noncurrent.
+# deletes only ARCHIVED (noncurrent) versions after 14 days noncurrent (14 + the 7-day soft delete = about 21 days, the Privacy page's "about three weeks", #302).
 run "versioning_with_the_default_off_adds_no_delete_rule" {
   command = plan
 
@@ -238,7 +238,7 @@ run "versioning_with_the_default_off_adds_no_delete_rule" {
   }
 }
 
-run "versioning_on_keeps_noncurrent_versions_30_days" {
+run "versioning_on_keeps_noncurrent_versions_14_days" {
   command = plan
 
   variables {
@@ -246,8 +246,8 @@ run "versioning_on_keeps_noncurrent_versions_30_days" {
   }
 
   assert {
-    condition     = output.protections.versioning_enabled == true && output.protections.noncurrent_delete_days == [30]
-    error_message = "versioning on must add exactly one noncurrent-delete rule at 30 days"
+    condition     = output.protections.versioning_enabled == true && output.protections.noncurrent_delete_days == [14]
+    error_message = "versioning on must add exactly one noncurrent-delete rule at 14 days"
   }
 
   assert {
@@ -259,9 +259,25 @@ run "versioning_on_keeps_noncurrent_versions_30_days" {
   assert {
     condition = alltrue([
       for r in google_storage_bucket.media.lifecycle_rule :
-      one(r.action).type != "Delete" || (one(r.condition).with_state == "ARCHIVED" && one(r.condition).days_since_noncurrent_time == 30)
+      one(r.action).type != "Delete" || (one(r.condition).with_state == "ARCHIVED" && one(r.condition).days_since_noncurrent_time == 14)
     ])
     error_message = "a Delete rule must select ARCHIVED (noncurrent) versions only, keyed on days_since_noncurrent_time"
+  }
+}
+
+# The Privacy page says deleted data leaves our backups "within about three weeks", and ecofolk-infra#294 set the
+# export bucket's noncurrent versions to 21 days for it. Deleted media is gone after the noncurrent rule plus the soft
+# delete, so those two must add up to 21 days. Changing either number fails here and asks for a ruling (#302).
+run "noncurrent_retention_plus_soft_delete_is_21_days" {
+  command = plan
+
+  variables {
+    versioning_enabled = true
+  }
+
+  assert {
+    condition     = output.protections.noncurrent_delete_days[0] + one(google_storage_bucket.media.soft_delete_policy).retention_duration_seconds / 86400 == 21
+    error_message = "noncurrent retention + soft delete must be 21 days (the Privacy page's three weeks, #294/#302)"
   }
 }
 

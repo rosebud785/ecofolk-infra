@@ -46,11 +46,28 @@ the `gcp-dev` Environment. PRs run `fmt`, `validate`, `tf-test`, `dashboard-json
 
 ## Plan and apply: only from `main`, locally
 
-A real `terraform plan` or `apply` runs only from `main`, after a reviewed PR has been merged locally
-(`merge-reviewed-pr.sh`, E6). Never from a PR, a `claude/*` branch or a cloud session: they hold no
-credentials and need none, and prove a change with the checks below (`terraform test` against mock
-providers, policy, lint). Dev is applied from `main` by `infra-apply.yml`; `environments/prod` is never
-applied by CI, and `ecofolk-prod` stays unlinked from billing until go-live.
+Nothing applies from a PR, a `claude/*` branch or a cloud session, and a real `terraform plan` runs only
+from `main`: `infra-plan.yml` plans an open PR's head on request (CONTRIBUTING: *How a change lands*), and
+the PR otherwise proves itself with the checks (`terraform test` against mock providers, policy, lint).
+Dev is applied from `main` by `infra-apply.yml` after the reviewed PR is merged locally (`merge-reviewed-pr.sh`,
+E6); `environments/prod` is never applied by CI, and `ecofolk-prod` stays unlinked from billing until go-live.
+
+## Deploying
+
+Who applies prod Terraform, how and why: [docs/runbook.md §12](docs/runbook.md#12-applying-prod-terraform-ecofolk-infra284).
+
+## Docs
+
+| File | What it is for |
+| - | - |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How a change lands, and the rules every change follows (no credentials, no IAM, public repo) |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability privately, and what is in scope |
+| [docs/runbook.md](docs/runbook.md) | The production runbook: deploy, rollback, restore, rotate a secret, and the one-off pastes |
+| [docs/go-live-checklist.md](docs/go-live-checklist.md) | Every go-live step for qa and prod, in order |
+| [docs/dns-and-certs.md](docs/dns-and-certs.md) | Who holds the domain and what happens when the certificate expires |
+| [docs/alerting-policy.md](docs/alerting-policy.md) | The rules the alerts in `modules/monitoring` depend on |
+| [docs/cost-model.md](docs/cost-model.md) | A month of 20 users after the credit, with its line-by-line data in [`cost-model.csv`](docs/cost-model.csv) |
+| [docs/reference-data-cost.md](docs/reference-data-cost.md) | How much reference data the ingest jobs pull in, and what it costs on Cloud SQL |
 
 ## QA namespace (#13)
 

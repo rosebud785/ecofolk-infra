@@ -723,6 +723,8 @@ Dev runs on its own. `env=prod` waits for Andy's Approve on the `gcp-prod` Envir
 (resolve, build and deploy each name it; `tools` names none). Rollback is a re-run with an older main sha; the run
 prints the previous serving revision and the one-line traffic rollback.
 
+**A registry 429 on the image build (#304).** The image build retries up to 3 attempts, only on a pull failure (`429 Too Many Requests`, `toomanyrequests` or `unexpected status from GET request` from public.ecr.aws or Docker Hub); any other failure fails at once. A 429 on all 3 attempts: wait 5 minutes, then re-run the failed job once. It happens before credentials, so nothing was deployed.
+
 **What an Approve means.** An Approve on `gcp-prod` for a deploy that runs a migration which changes existing data
 (anything beyond adding a new table, column, index or view) is **an approval to change user data**, not only to deploy
 code. Say so in the request for that Approve.

@@ -459,12 +459,40 @@ jobs:
       # image: linux/amd64. Built BEFORE the auth step below, so no credentials file and no docker login exist while the
       # image's own `npm ci` runs (Architect F3, #185). The build passes no --secret, no --ssh, no credential
       # --build-arg and no --network=host: keep it that way; a future edit that adds one breaks the premise above.
+      #
+      # ecofolk-infra#304: the build pulls from two unauthenticated public registries (public.ecr.aws for the digest-pinned
+      # node:22-slim, Docker Hub for the dockerfile:1.7 syntax frontend), and both rate-limit. A 429 there happens before
+      # any credential exists and deploys nothing, so the build step alone is retried: 3 attempts, 20 s then 60 s apart,
+      # and ONLY when the log shows a registry pull failure. Any other failure (npm, tsc, a test, a bad Dockerfile)
+      # fails at once. Nothing else changes: same pins, no login, no new secret, no mirror.
       - name: Build the API image (no credentials on this runner yet)
         working-directory: app
         run: |
           IMAGE="$REGION-docker.pkg.dev/$PROJECT/$AR_REPO/$SERVICE"
-          docker buildx build --platform linux/amd64 --target runtime \
-            --build-arg "GIT_SHA=$SHA" --build-arg "GIT_TREE=$TREE" --tag "$IMAGE:$SHA" --load .
+          # retry:begin
+          set -o pipefail
+          build_log="$RUNNER_TEMP/image-build.log"
+          waits=(${BUILD_RETRY_WAITS:-20 60})
+          attempt=1
+          while :; do
+            if docker buildx build --platform linux/amd64 --target runtime \
+              --build-arg "GIT_SHA=$SHA" --build-arg "GIT_TREE=$TREE" --tag "$IMAGE:$SHA" --load . 2>&1 | tee "$build_log"; then
+              break
+            fi
+            if ! grep -Eqi '429 Too Many Requests|toomanyrequests|unexpected status from GET request' "$build_log"; then
+              echo "::error::the image build failed, and not on a registry pull: not retrying"
+              exit 1
+            fi
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error::registry pull failed on all 3 attempts (public.ecr.aws or Docker Hub rate limit). Nothing was deployed: no credentials existed. Wait 5 minutes and re-run the failed job once (runbook section 7)."
+              exit 1
+            fi
+            wait_s="${waits[$((attempt - 1))]}"
+            echo "::warning::registry pull failure on attempt $attempt of 3; retrying in ${wait_s}s"
+            sleep "$wait_s"
+            attempt=$((attempt + 1))
+          done
+          # retry:end
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
 
       # keyless identity: WIF -> ecofolk-deploy (GCP trusts only this workflow file on main).

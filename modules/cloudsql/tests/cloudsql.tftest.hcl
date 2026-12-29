@@ -3,10 +3,10 @@
 # google_sql_user (ecofolk#1169 narrows that: only a CLOUD_IAM_* user, no password).
 # Issue #2 AC (Architect consolidated AC, 2026-10-16): the maintenance window (Sun 05:00 CT), the backup
 # start (05:30 CT), PITR on with 7 days of logs in dev and prod, deletion_protection defaulting to true
-# (above), the export bucket's 30-day lifecycle and enforced public access prevention, and the export
+# (above), the export bucket's 21-day lifecycle (30 until ecofolk-infra#294) and enforced public access prevention, and the export
 # job's service account coming from a variable with no IAM in the module.
 # Issue #96 (Architect cloud spec, 2026-10-19): the lifecycle deletes noncurrent versions only (ARCHIVED,
-# 30 days noncurrent, at least 7 newer versions), and no lifecycle rule can select the LIVE export.
+# 21 days noncurrent, at least 7 newer versions), and no lifecycle rule can select the LIVE export.
 mock_provider "google" {}
 
 variables {
@@ -397,7 +397,7 @@ run "export_bucket_has_no_lifecycle_rule_that_can_select_the_live_export" {
   }
 }
 
-run "export_bucket_deletes_noncurrent_versions_after_30_days_keeping_7" {
+run "export_bucket_deletes_noncurrent_versions_after_21_days_keeping_7" {
   command = plan
 
   assert {
@@ -416,8 +416,8 @@ run "export_bucket_deletes_noncurrent_versions_after_30_days_keeping_7" {
   }
 
   assert {
-    condition     = one(google_storage_bucket.sql_exports.lifecycle_rule[0].condition).days_since_noncurrent_time == 30
-    error_message = "noncurrent versions must be deleted 30 days after they were superseded"
+    condition     = one(google_storage_bucket.sql_exports.lifecycle_rule[0].condition).days_since_noncurrent_time == 21
+    error_message = "noncurrent versions must be deleted 21 days after they were superseded (30 before ecofolk-infra#294)"
   }
 
   assert {
@@ -589,4 +589,56 @@ run "env_refuses_staging" {
   }
 
   expect_failures = [var.env]
+}
+
+# ecofolk-infra#299: no deny-maintenance window by default (dev and qa unchanged); a caller can set one.
+run "no_deny_maintenance_window_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(output.protections.deny_maintenance_periods) == 0
+    error_message = "by default no deny_maintenance_period is declared"
+  }
+}
+
+run "deny_maintenance_window_follows_the_variable" {
+  command = plan
+
+  variables {
+    deny_maintenance_period = {
+      start_date = "2027-01-01"
+      end_date   = "2027-01-17"
+    }
+  }
+
+  assert {
+    condition     = output.protections.deny_maintenance_periods == [{ start_date = "2027-01-01", end_date = "2027-01-17", time = "00:00:00" }]
+    error_message = "the window must be exactly the one given, with time defaulting to 00:00:00"
+  }
+}
+
+run "known_wrong_backwards_deny_window_is_refused" {
+  command = plan
+
+  variables {
+    deny_maintenance_period = {
+      start_date = "2027-01-17"
+      end_date   = "2027-01-01"
+    }
+  }
+
+  expect_failures = [var.deny_maintenance_period]
+}
+
+run "known_wrong_deny_window_date_shape_is_refused" {
+  command = plan
+
+  variables {
+    deny_maintenance_period = {
+      start_date = "01-01-2027"
+      end_date   = "2027-01-17"
+    }
+  }
+
+  expect_failures = [var.deny_maintenance_period]
 }

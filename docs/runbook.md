@@ -313,7 +313,7 @@ What runs, all on `main`:
   `ecofolk-pg-nightly-export` runs at 05:15 America/Chicago and writes the `ecofolk` database to
   `gs://<project-id>-sql-exports/ecofolk.sql.gz`. Every night overwrites the same object. The bucket is
   versioned, so earlier nights are noncurrent versions of it. The one lifecycle rule deletes a noncurrent
-  version 30 days after it was superseded, and only once it has at least 7 newer versions. No rule ever
+  version 21 days after it was superseded, and only once it has at least 7 newer versions. No rule ever
   deletes a live object (ecofolk-infra#96).
 - **The restore** (ecofolk-infra#3, `scripts/restore-from-export.sh`): creates database `ecofolk` on a
   target instance, imports the export, checks `postgis` and `vector`, and prints three tables' row counts.

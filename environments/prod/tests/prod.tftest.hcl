@@ -121,6 +121,22 @@ run "cloud_sql_is_protected_with_c2_windows" {
   }
 }
 
+# ecofolk-infra#299: prod holds off maintenance over launch and versions the media bucket. The plan must show
+# only these two additions, so the values are pinned exactly.
+run "prod_denies_maintenance_over_launch_and_versions_media" {
+  command = plan
+
+  assert {
+    condition     = output.cloudsql_protections.deny_maintenance_periods == [{ start_date = "2027-01-01", end_date = "2027-01-17", time = "00:00:00" }]
+    error_message = "prod Cloud SQL must deny maintenance from 2027-01-01 to 2027-01-17 (covers Sundays 01-03 and 01-10)"
+  }
+
+  assert {
+    condition     = module.media_bucket.protections.versioning_enabled == true && module.media_bucket.protections.noncurrent_delete_days == [14]
+    error_message = "prod media bucket must be versioned, deleting noncurrent versions after 14 days (14 + the 7-day soft delete = about 21 days, the Privacy page's three weeks)"
+  }
+}
+
 run "auth_settings" {
   command = plan
 

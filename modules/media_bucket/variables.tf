@@ -27,3 +27,21 @@ variable "env" {
     error_message = "env must be \"dev\", \"qa\" or \"prod\"."
   }
 }
+
+# ecofolk-infra#299 (homeass#6739 audit): launch-day user uploads deserve more than a 7-day soft delete.
+variable "versioning_enabled" {
+  type        = bool
+  default     = false
+  description = "Keep overwritten and deleted objects as noncurrent versions, deleted after noncurrent_version_retention_days. Off in dev and qa; prod turns it on."
+}
+
+variable "noncurrent_version_retention_days" {
+  type        = number
+  default     = 30
+  description = "Days a noncurrent version is kept before the lifecycle rule deletes it. Only used with versioning_enabled."
+
+  validation {
+    condition     = var.noncurrent_version_retention_days >= 1 && var.noncurrent_version_retention_days == floor(var.noncurrent_version_retention_days)
+    error_message = "noncurrent_version_retention_days must be a whole number of days, at least 1."
+  }
+}

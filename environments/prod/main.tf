@@ -87,6 +87,13 @@ module "cloudsql" {
   # as in dev. A SQL user, not IAM: the service account itself is L-RUN.
   migrate_service_account_email = var.migrate_service_account_email
 
+  # ecofolk-infra#299 (homeass#6739 audit): no maintenance or minor-version patch over launch. Covers the
+  # Sundays 2027-01-03 and 2027-01-10; end_date is exclusive, so maintenance may run again from 2027-01-17.
+  deny_maintenance_period = {
+    start_date = "2027-01-01"
+    end_date   = "2027-01-17"
+  }
+
   depends_on = [module.project, module.network]
 }
 
@@ -404,6 +411,9 @@ module "media_bucket" {
   source     = "../../modules/media_bucket"
   project_id = local.project_id
   env        = "prod"
+
+  # ecofolk-infra#299: keep launch-day uploads' old versions for 30 days (the module's default retention).
+  versioning_enabled = true
 
   depends_on = [module.project]
 }

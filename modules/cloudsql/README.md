@@ -31,6 +31,7 @@ Cloud SQL Postgres 16: private IP only, backups on, the IAM auth flag set (ecofo
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | deletion_protection | Sets both Terraform's deletion_protection and the instance's settings.deletion_protection_enabled. | `bool` | `true` | no |
+| deny_maintenance_period | A window with no maintenance: start_date and end_date as yyyy-mm-dd (end_date exclusive), time as hh:mm:ss UTC. null declares none. | <pre>object({<br/>    start_date = string<br/>    end_date   = string<br/>    time       = optional(string, "00:00:00")<br/>  })</pre> | `null` | no |
 | env | Environment: dev, qa or prod. Sets the `env` label; qa (a namespace inside ecofolk-dev, #13) also suffixes each resource name with -qa. | `string` | n/a | yes |
 | export_service_account_email | Email of the service account the nightly export job runs as (the ops-scheduler account in the dev project). Created locally, never here. | `string` | n/a | yes |
 | instance_name | Cloud SQL instance name (lowercase letters, digits and hyphens). | `string` | `"ecofolk-pg"` | no |

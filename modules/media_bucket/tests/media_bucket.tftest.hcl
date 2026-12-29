@@ -226,3 +226,66 @@ run "env_refuses_staging" {
 
   expect_failures = [var.env]
 }
+
+# ecofolk-infra#299: versioning is off by default (dev and qa unchanged) and on for prod, with one more rule that
+# deletes only ARCHIVED (noncurrent) versions after 30 days noncurrent.
+run "versioning_with_the_default_off_adds_no_delete_rule" {
+  command = plan
+
+  assert {
+    condition     = output.protections.versioning_enabled == false && length(output.protections.noncurrent_delete_days) == 0
+    error_message = "by default: versioning off and no noncurrent-delete rule"
+  }
+}
+
+run "versioning_on_keeps_noncurrent_versions_30_days" {
+  command = plan
+
+  variables {
+    versioning_enabled = true
+  }
+
+  assert {
+    condition     = output.protections.versioning_enabled == true && output.protections.noncurrent_delete_days == [30]
+    error_message = "versioning on must add exactly one noncurrent-delete rule at 30 days"
+  }
+
+  assert {
+    condition     = length(google_storage_bucket.media.lifecycle_rule) == 2
+    error_message = "versioning on: the multipart abort rule plus the noncurrent-delete rule, nothing else"
+  }
+
+  # The Delete rule must only ever select a noncurrent version, never a live object (ecofolk#310: the app owns retention).
+  assert {
+    condition = alltrue([
+      for r in google_storage_bucket.media.lifecycle_rule :
+      one(r.action).type != "Delete" || (one(r.condition).with_state == "ARCHIVED" && one(r.condition).days_since_noncurrent_time == 30)
+    ])
+    error_message = "a Delete rule must select ARCHIVED (noncurrent) versions only, keyed on days_since_noncurrent_time"
+  }
+}
+
+run "versioning_retention_follows_the_variable" {
+  command = plan
+
+  variables {
+    versioning_enabled                = true
+    noncurrent_version_retention_days = 45
+  }
+
+  assert {
+    condition     = output.protections.noncurrent_delete_days == [45]
+    error_message = "retention must follow noncurrent_version_retention_days"
+  }
+}
+
+run "known_wrong_zero_day_retention_is_refused" {
+  command = plan
+
+  variables {
+    versioning_enabled                = true
+    noncurrent_version_retention_days = 0
+  }
+
+  expect_failures = [var.noncurrent_version_retention_days]
+}

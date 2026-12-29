@@ -61,6 +61,17 @@ resource "google_sql_database_instance" "postgres" {
       hour = local.maintenance_hour_utc
     }
 
+    # ecofolk-infra#299: a window in which Cloud SQL does not run maintenance (a minor-version patch included).
+    # null (the default) declares none, so dev and qa are unchanged; prod sets one over launch.
+    dynamic "deny_maintenance_period" {
+      for_each = var.deny_maintenance_period == null ? [] : [var.deny_maintenance_period]
+      content {
+        start_date = deny_maintenance_period.value.start_date
+        end_date   = deny_maintenance_period.value.end_date
+        time       = deny_maintenance_period.value.time
+      }
+    }
+
     backup_configuration {
       enabled = true
       # C2 (#2): 05:30 CT, in UTC (see the locals).

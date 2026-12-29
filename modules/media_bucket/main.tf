@@ -5,9 +5,15 @@
 # `private, max-age=300`, ecofolk#377), so uniform bucket-level access only, public access prevention
 # enforced, and no CORS (the browser never talks to the bucket).
 #
-# Storage NEVER deletes by age. The app owns retention: ecofolk#310's sweep deletes unpublished media on
-# publish and on a 30-day TTL. A storage-side age rule would delete published media the app still serves.
-# The only lifecycle rule aborts incomplete multipart uploads after 1 day.
+# Storage NEVER deletes a live object by age. The app owns retention: ecofolk#310's sweep deletes unpublished
+# media on publish and on a 30-day TTL. A storage-side age rule would delete published media the app still serves.
+# The lifecycle rule that always exists aborts incomplete multipart uploads after 1 day.
+#
+# ecofolk-infra#299: with var.versioning_enabled (prod) the bucket keeps every overwritten or deleted object as a
+# noncurrent version, and one more rule deletes a version only when it is ARCHIVED (noncurrent) and has been
+# noncurrent for var.noncurrent_version_retention_days (14; 14 + the 7-day soft delete = about 21 days, the Privacy
+# page's "about three weeks", #302). It never selects a live object. Off (the default) in
+# dev and qa, which are unchanged.
 #
 # Soft delete is declared explicitly (7 days) as a cheap safety net against a bad sweep.
 #
@@ -41,7 +47,7 @@ resource "google_storage_bucket" "media" {
   force_destroy = false
 
   versioning {
-    enabled = false
+    enabled = var.versioning_enabled
   }
 
   soft_delete_policy {
@@ -54,6 +60,20 @@ resource "google_storage_bucket" "media" {
     }
     condition {
       age = local.abort_multipart_after_days
+    }
+  }
+
+  # ecofolk-infra#299. ARCHIVED means noncurrent, so a live object can never match.
+  dynamic "lifecycle_rule" {
+    for_each = var.versioning_enabled ? [1] : []
+    content {
+      action {
+        type = "Delete"
+      }
+      condition {
+        with_state                 = "ARCHIVED"
+        days_since_noncurrent_time = var.noncurrent_version_retention_days
+      }
     }
   }
 

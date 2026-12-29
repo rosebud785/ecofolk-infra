@@ -288,10 +288,20 @@ jobs:
             [ -n "${!v}" ] || { echo "::error::resolve passed no $v"; exit 1; }
           done
 
+      # infra#298: the same Node the API image carries, not whatever ubuntu-latest ships today. 22.23.3 is what
+      # `node --version` prints inside the digest-pinned node:22-slim in ecofolk's Dockerfile (sha256:c3de60bf...).
+      # When that digest moves, move this with it.
+      - name: Pin Node to the API image's version
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.23.3'
+
       # build EVERYTHING before the first cloud mutation (web bundle included), as deploy-dev.sh 2b.
       - name: Install and build (shared, db, api, web)
         working-directory: app
         run: |
+          node --version
+          [ "$(node --version)" = "v22.23.3" ] || { echo "::error::node is not the pinned v22.23.3"; exit 1; }
           npm ci
           npm exec -- tsc -b tsconfig.json --force
           VITE_FIREBASE_AUTH_DOMAIN="$SITE.web.app" npm run build --workspace packages/web
@@ -326,12 +336,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # infra#298: same pin as the build job (the API image's Node).
+      - name: Pin Node to the API image's version
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.23.3'
       # npm ci installs EXACTLY tools/firebase/package-lock.json (the whole transitive tree) and fails on any drift;
       # --ignore-scripts runs no dependency install script.
       - name: Install firebase-tools from the lockfile
         id: pack
         working-directory: tools/firebase
         run: |
+          node --version
+          [ "$(node --version)" = "v22.23.3" ] || { echo "::error::node is not the pinned v22.23.3"; exit 1; }
           npm ci --ignore-scripts
           [ -x node_modules/.bin/firebase ] || { echo "::error::firebase-tools did not install"; exit 1; }
           node_modules/.bin/firebase --version

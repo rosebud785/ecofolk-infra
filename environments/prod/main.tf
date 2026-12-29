@@ -87,6 +87,16 @@ module "cloudsql" {
   # as in dev. A SQL user, not IAM: the service account itself is L-RUN.
   migrate_service_account_email = var.migrate_service_account_email
 
+  # ecofolk-infra#299 (homeass#6739 audit): no maintenance or minor-version patch over launch. Covers the
+  # Sundays 2027-01-03 and 2027-01-10 and launch week.
+  # end_date is EXCLUSIVE and stays 2027-01-17 on purpose (Architect, #302): the deny period ends at 2027-01-17
+  # 00:00 UTC, so the Sunday 2027-01-17 05:00 CT maintenance window is OPEN. A shorter deny period holds security
+  # patches back for less time. Do not "fix" this to 01-18.
+  deny_maintenance_period = {
+    start_date = "2027-01-01"
+    end_date   = "2027-01-17"
+  }
+
   depends_on = [module.project, module.network]
 }
 
@@ -404,6 +414,10 @@ module "media_bucket" {
   source     = "../../modules/media_bucket"
   project_id = local.project_id
   env        = "prod"
+
+  # ecofolk-infra#299: keep launch-day uploads' old versions for 14 days (the module's default). 14 + the bucket's 7-day soft
+  # delete = about 21 days until deleted media is gone: the Privacy page's "about three weeks", as #294 set for exports.
+  versioning_enabled = true
 
   depends_on = [module.project]
 }

@@ -81,3 +81,25 @@ variable "migrate_service_account_email" {
     error_message = "migrate_service_account_email must be null or a service account email (<id>@<project>.iam.gserviceaccount.com)."
   }
 }
+
+# ecofolk-infra#299 (homeass#6739 audit): no maintenance, and so no minor-version patch, in this window. The
+# provider's end_date is the date BEFORE which maintenance will not take place, so it is exclusive: maintenance
+# can run again on end_date itself, at the maintenance window's hour. Cloud SQL allows at most 90 days.
+variable "deny_maintenance_period" {
+  type = object({
+    start_date = string
+    end_date   = string
+    time       = optional(string, "00:00:00")
+  })
+  default     = null
+  description = "A window with no maintenance: start_date and end_date as yyyy-mm-dd (end_date exclusive), time as hh:mm:ss UTC. null declares none."
+
+  validation {
+    condition = var.deny_maintenance_period == null || (
+      can(regex("^\\d{4}-\\d{2}-\\d{2}$", var.deny_maintenance_period.start_date))
+      && can(regex("^\\d{4}-\\d{2}-\\d{2}$", var.deny_maintenance_period.end_date))
+      && try(timecmp("${var.deny_maintenance_period.start_date}T00:00:00Z", "${var.deny_maintenance_period.end_date}T00:00:00Z") < 0, false)
+    )
+    error_message = "deny_maintenance_period needs start_date and end_date as yyyy-mm-dd, with start_date before end_date."
+  }
+}

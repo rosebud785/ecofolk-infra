@@ -66,8 +66,15 @@ output "protections" {
     backup_start_time           = google_sql_database_instance.postgres.settings[0].backup_configuration[0].start_time
     maintenance_day             = google_sql_database_instance.postgres.settings[0].maintenance_window[0].day
     maintenance_hour            = google_sql_database_instance.postgres.settings[0].maintenance_window[0].hour
-    region                      = google_sql_database_instance.postgres.region
-    export_job_schedule         = google_cloud_scheduler_job.sql_export.schedule
+    deny_maintenance_periods = [
+      for d in google_sql_database_instance.postgres.settings[0].deny_maintenance_period : {
+        start_date = d.start_date
+        end_date   = d.end_date
+        time       = d.time
+      }
+    ]
+    region              = google_sql_database_instance.postgres.region
+    export_job_schedule = google_cloud_scheduler_job.sql_export.schedule
   }
   description = "Deletion protection, backup/PITR and the C2 ops windows as planned, for environments/prod's tests (#144)."
 }

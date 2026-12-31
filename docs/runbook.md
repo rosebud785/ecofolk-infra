@@ -1298,3 +1298,59 @@ $12 means something is wrong, and the stop is the point of the cap: find out why
 The cap is one of the owner's budgets, kept in his budget register (entries B8, the trial credit, and B9, the
 account-wide budget). The billing upgrade was done on 2026-12-17, just before the cap was created, and the trial credit
 still shows on the Credits page afterwards. Keep that register in step with this section when the cap changes.
+
+## 14. The spending stop switch: what it stops, what Andy sees, and how to restart (ecofolk-infra#270)
+
+**Draft. The switch is not armed in production, and the dev test has not proved it yet.** Everything here comes from the
+Architect's build spec on ecofolk#1822 (2026-12-31). Anything marked **TO BE CONFIRMED** waits for the dev test or for
+the restart paste to be written. If the dev test hasn't fully passed by Tue 2027-01-05 12:00 CT, production is not armed,
+and the only limit on the server is the spend cap in section 13.
+
+**While the switch has stopped production, nobody deploys or applies.** What a deploy or a Terraform apply does to a
+stopped service has not been tested.
+
+### 14.1 What it stops, and what it doesn't
+
+It is our own switch for production, separate from Google's spend cap (section 13). A budget's message starts it, and it
+acts when this month's cost (US Pacific time) reaches the set share of that budget. A forecast alone never stops
+anything.
+
+| It stops | It does **not** stop |
+| - | - |
+| The API server: set to zero copies, so the app can't be used | **Billing.** It is never cut |
+| Every scheduled job that is running, except the nightly database export, which keeps running so backups continue | **The database**, which keeps running and keeps costing |
+| | **Stored files**, which stay and keep costing |
+| | **The website.** The page can still be downloaded, and that keeps costing |
+
+Nothing is deleted. Google's cost figures arrive late, so the stop is not exact and more can be spent after it.
+
+### 14.2 The warning emails
+
+Andy gets budget emails as this month's cost rises, before and at the point where the switch acts. The amounts are kept
+on ecofolk#1822, not in this public repository.
+
+### 14.3 What Andy sees when it trips
+
+- An alert on the existing alert channels. There is also one if a run of the switch fails.
+- The app stops working: the server refuses requests.
+- The alert lists what was stopped, which jobs were paused and anything that failed: **TO BE CONFIRMED** (the spec puts
+  that list in the run's result, and the restart uses it).
+- The exact wording of the alert, and what the page shows: **TO BE CONFIRMED.**
+
+If an action failed, the switch still tries the others, so production may be only partly stopped.
+
+### 14.4 How to restart
+
+The switch is not expected to undo itself, on the first of the month or otherwise (**TO BE CONFIRMED**). Find out why the
+cost was reached before restarting.
+
+1. **Raise the budget first.** In the Google Cloud console, **Billing**, then **Budgets & alerts**, edit the budget
+   `ecofolk-prod-spend-stop`. The new amount must be high enough that this month's cost is below the stop share of it.
+   Without this, Google's next message stops the app again.
+2. **Then run the restart paste.** It starts the server again and resumes exactly the jobs the switch paused.
+   A late message still carrying the old budget can stop the app once more. If that happens, run the restart paste
+   again.
+   - Where the paste is kept: **TO BE CONFIRMED** (it has to be reachable from a phone).
+   - How long the restart takes: **TO BE CONFIRMED** (to be timed on dev).
+3. Check that the app works and that the same server version answers. Tell the Deployer.
+4. The restart does not lift Google's spend cap. If that stopped the server too, lift it as in 13.3.

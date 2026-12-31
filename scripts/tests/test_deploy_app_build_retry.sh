@@ -19,7 +19,7 @@ python3 -I "$py" step "$wf" deploy 'Build the API image' | sed -n '/# retry:begi
 mkdir -p "$work/bin"
 cat > "$work/bin/docker" <<'STUB'
 #!/usr/bin/env bash
-# STUB_MODE: ok | 429x2 (429 twice, then ok) | 429always | pullfail (GET failure, always) | other (an npm error) | hash (no pull failure, but "429" inside a hash)
+# STUB_MODE: ok | 429x2 (429 twice, then ok) | 429always | pullfail (GET failure, always) | get404 (same, a 404) | other (an npm error) | hash (no pull failure, but "429" inside a hash)
 n=$(( $(cat "$STUB_COUNT" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$STUB_COUNT"
 echo "$*" >> "$STUB_ARGS"
@@ -28,6 +28,7 @@ case "$STUB_MODE" in
   429x2) if [ "$n" -le 2 ]; then echo "ERROR: failed to resolve source metadata for public.ecr.aws/docker/library/node:22-slim: unexpected status from HEAD request: 429 Too Many Requests" >&2; exit 1; fi; echo "#1 DONE"; exit 0 ;;
   429always) echo "toomanyrequests: Rate exceeded" >&2; exit 1 ;;
   pullfail) echo "failed to copy: httpReadSeeker: unexpected status from GET request to https://public.ecr.aws/v2/x: 503 Service Unavailable" >&2; exit 1 ;;
+  get404) echo "failed to copy: httpReadSeeker: unexpected status from GET request to https://public.ecr.aws/v2/y?sig=abc: 404 Not Found" >&2; exit 1 ;;
   other) echo "npm ERR! code ELIFECYCLE" >&2; echo "ERROR: process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1" >&2; exit 1 ;;
   hash) echo "sha256:ab429cd9 build error TS2304" >&2; exit 1 ;;
 esac
@@ -51,10 +52,15 @@ case_is() { # <name> <mode> <want rc> <want attempts> <want text or ''>
 
 case_is succeeds_first_time_with_no_retry          ok         0 1 ''
 case_is two_429s_then_success_takes_3_attempts     429x2      0 3 'retrying in 0s'
-case_is toomanyrequests_three_times_stops_at_3     429always  1 3 'all 3 attempts'
-case_is a_registry_GET_failure_is_retried          pullfail   1 3 'all 3 attempts'
+case_is toomanyrequests_three_times_stops_at_3     429always  1 3 "all 3 attempts; the last match was 'toomanyrequests'"
+case_is a_registry_GET_failure_is_retried          pullfail   1 3 "the last match was 'unexpected status from GET request: 503 Service Unavailable'"
+case_is the_last_message_names_a_404_not_a_429   get404     1 3 "the last match was 'unexpected status from GET request: 404 Not Found'"
 case_is an_npm_failure_fails_at_once               other      1 1 'not retrying'
 case_is a_429_inside_a_hash_does_not_retry         hash       1 1 'not retrying'
+
+# #306: the last message carries the status, not the URL, and does not call a 503 a rate limit
+last="$(run pullfail | grep '::error::')"
+if [[ "$last" != *https* && "$last" != *'rate limit'* ]]; then ok last_message_has_no_url_and_no_rate_limit_claim; else bad "last_message: $last"; fi
 
 # the build is the same build on every attempt: same flags, no credential, no secret
 : > "$work/count"; : > "$work/args"

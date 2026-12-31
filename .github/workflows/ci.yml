@@ -151,6 +151,8 @@ jobs:
       - run: bash scripts/tests/test_deploy_app_build_retry.sh
       # ecofolk-infra#256: wif-probe.yml's own run blocks against a stub curl: only Google's trust refusal passes.
       - run: bash scripts/tests/test_wif_probe.sh
+      # ecofolk-infra#270: the stop switch's rules, run from its workflow file (PyYAML ships with the runner).
+      - run: python3 -m unittest discover -s modules/spend_stop/tests -p 'test_*.py'
       # ecofolk-infra#162: the PR-time plan's static refusals, its names-only comment and hash, and the apply's
       # refuse-on-diff. Each has known-wrong fixtures; jq is on the runner.
       # hcl2json (HashiCorp hcl/v2, pinned by sha256 in scripts/fetch-hcl2json.sh) runs ONLY in CI (Architect, infra#162):

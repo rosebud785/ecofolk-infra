@@ -1,0 +1,324 @@
+# The spending stop switch (ecofolk-infra#270). Input: the Pub/Sub event carrying a budget notification,
+# optionally with "dry_run": true to get the decision and act on nothing.
+#
+# It decides first, then acts. It stops only if the budget name is exactly this environment's, the cost and
+# the budget are numbers with the budget above 0, cost * 100 >= budget * STOP_PERCENT, and the message is for
+# the current month on US Pacific time (Google bills by it). Anything else does nothing and logs one line.
+#
+# To stop, each action is tried even if another fails, and each is safe to repeat. It never starts anything.
+# The settings come from the deployment (user_env_vars), never from the message.
+main:
+  params: [input]
+  steps:
+    - settings:
+        assign:
+          - notification: null
+          - started: null
+          - now: null
+          - reason: ""
+          - severity: INFO
+          - dry_run: false
+          - stopped: []
+          - paused_jobs: []
+          - failures: []
+    - read:
+        try:
+          steps:
+            - read_dry_run:
+                switch:
+                  # Anything but a literal false is treated as a dry run.
+                  - condition: '${"dry_run" in input}'
+                    steps:
+                      - check_type:
+                          switch:
+                            - condition: '${get_type(input.dry_run) != "boolean"}'
+                              assign:
+                                - dry_run: true
+                            - condition: true
+                              assign:
+                                - dry_run: '${input.dry_run}'
+            - decode:
+                assign:
+                  - notification: '${json.decode(text.decode(base64.decode(input.data.message.data)))}'
+        except:
+          as: e
+          steps:
+            - unreadable:
+                call: sys.log
+                args:
+                  severity: ERROR
+                  json: {event: spend_stop.decision, act: false, message: "not stopping: the message could not be read"}
+            - return_unreadable:
+                return: {act: false, dry_run: false, reason: "not stopping: the message could not be read", stopped: [], paused_jobs: [], failures: []}
+    - check_shape:
+        switch:
+          - condition: '${get_type(notification) != "map"}'
+            steps:
+              - set_not_a_map:
+                  assign:
+                    - reason: "not stopping: the message is not an object"
+                    - severity: ERROR
+              - go_not_a_map:
+                  next: refuse
+    - check_name:
+        switch:
+          - condition: '${default(map.get(notification, "budgetDisplayName"), "") != sys.get_env("BUDGET_NAME")}'
+            steps:
+              - set_name:
+                  assign:
+                    - reason: "not stopping: the message is for another budget"
+                    - severity: INFO
+              - go_name:
+                  next: refuse
+    - read_amounts:
+        assign:
+          - cost: '${map.get(notification, "costAmount")}'
+          - budget: '${map.get(notification, "budgetAmount")}'
+    - check_numbers:
+        switch:
+          - condition: '${not (get_type(cost) in ["integer", "double"]) or not (get_type(budget) in ["integer", "double"])}'
+            steps:
+              - set_numbers:
+                  assign:
+                    - reason: "not stopping: costAmount or budgetAmount is not a number"
+                    - severity: ERROR
+              - go_numbers:
+                  next: refuse
+    - check_budget:
+        switch:
+          - condition: '${budget <= 0}'
+            steps:
+              - set_budget:
+                  assign:
+                    - reason: "not stopping: budgetAmount is not above 0"
+                    - severity: ERROR
+              - go_budget:
+                  next: refuse
+    - read_month:
+        try:
+          steps:
+            - months:
+                assign:
+                  - started: '${time.format(time.parse(notification.costIntervalStart), "America/Los_Angeles")}'
+                  - now: '${time.format(sys.now(), "America/Los_Angeles")}'
+        except:
+          as: e
+          steps:
+            - forget_start:
+                assign:
+                  - started: null
+    - check_start:
+        switch:
+          - condition: '${started == null}'
+            steps:
+              - set_start:
+                  assign:
+                    - reason: "not stopping: costIntervalStart is not a timestamp"
+                    - severity: ERROR
+              - go_start:
+                  next: refuse
+    - check_month:
+        switch:
+          - condition: '${text.substring(started, 0, 7) != text.substring(now, 0, 7)}'
+            steps:
+              - set_month:
+                  assign:
+                    - reason: '${"not stopping: the message is for " + text.substring(started, 0, 7) + ", not the current month"}'
+                    - severity: INFO
+              - go_month:
+                  next: refuse
+    - check_limit:
+        switch:
+          - condition: '${cost * 100 < budget * int(sys.get_env("STOP_PERCENT"))}'
+            steps:
+              - set_below:
+                  assign:
+                    - reason: '${"not stopping: $" + string(cost) + " is below $" + string(budget * int(sys.get_env("STOP_PERCENT")) / 100)}'
+                    - severity: INFO
+              - go_below:
+                  next: refuse
+    - decided:
+        call: sys.log
+        args:
+          severity: WARNING
+          json:
+            event: spend_stop.decision
+            act: true
+            dry_run: '${dry_run}'
+            message: '${"stopping: $" + string(cost) + " of a $" + string(budget) + " budget"}'
+    - check_dry_run:
+        switch:
+          - condition: '${dry_run}'
+            return: {act: true, dry_run: true, reason: "would stop; nothing was changed", stopped: [], paused_jobs: [], failures: []}
+
+    - stop_api:
+        try:
+          steps:
+            - get_service:
+                call: http.get
+                args:
+                  url: '${"https://run.googleapis.com/v2/" + sys.get_env("API_SERVICE")}'
+                  auth: {type: OAuth2}
+                result: service
+            # A zero instance count is left out of the answer, so the mode decides.
+            - read_scaling:
+                assign:
+                  - mode: '${default(map.get(service.body, ["scaling", "scalingMode"]), "")}'
+                  - instances: '${default(map.get(service.body, ["scaling", "manualInstanceCount"]), 0)}'
+            - scale:
+                switch:
+                  - condition: '${mode != "MANUAL" or instances != 0}'
+                    steps:
+                      - patch_service:
+                          call: http.patch
+                          args:
+                            url: '${"https://run.googleapis.com/v2/" + sys.get_env("API_SERVICE")}'
+                            auth: {type: OAuth2}
+                            query:
+                              updateMask: scaling.scalingMode,scaling.manualInstanceCount
+                            body:
+                              scaling: {scalingMode: MANUAL, manualInstanceCount: 0}
+                      # Read the service until the change has settled. Reading Cloud Run's operation would need one
+                      # more permission.
+                      - start_wait:
+                          assign:
+                            - settled: false
+                      - wait:
+                          for:
+                            value: attempt
+                            range: [1, 30]
+                            steps:
+                              - pause_before_read:
+                                  call: sys.sleep
+                                  args:
+                                    seconds: 2
+                              - read_again:
+                                  call: http.get
+                                  args:
+                                    url: '${"https://run.googleapis.com/v2/" + sys.get_env("API_SERVICE")}'
+                                    auth: {type: OAuth2}
+                                  result: current
+                              - judge:
+                                  assign:
+                                    - settled: '${default(map.get(current.body, ["scaling", "scalingMode"]), "") == "MANUAL" and default(map.get(current.body, ["scaling", "manualInstanceCount"]), 0) == 0 and not default(map.get(current.body, "reconciling"), false)}'
+                              - check_settled:
+                                  switch:
+                                    - condition: '${settled}'
+                                      next: break
+                      - check_result:
+                          switch:
+                            - condition: '${not settled}'
+                              raise: "scaling the API to zero was accepted but had not settled"
+                      - record_api:
+                          assign:
+                            - stopped: '${list.concat(stopped, "api")}'
+                      - log_api:
+                          call: sys.log
+                          args:
+                            severity: WARNING
+                            json: {event: spend_stop.changed, action: api, message: "the API is set to zero instances"}
+        except:
+          as: e
+          steps:
+            - record_api_failure:
+                assign:
+                  - failures: '${list.concat(failures, "api: " + json.encode_to_string(e))}'
+            - log_api_failure:
+                call: sys.log
+                args:
+                  severity: ERROR
+                  json: {event: spend_stop.failed, action: api, error: '${json.encode_to_string(e)}'}
+
+    - pause_jobs:
+        try:
+          steps:
+            - start_pages:
+                assign:
+                  - token: ""
+            - pages:
+                for:
+                  value: page
+                  range: [1, 20]
+                  steps:
+                    - list_jobs:
+                        call: http.get
+                        args:
+                          url: '${"https://cloudscheduler.googleapis.com/v1/" + sys.get_env("SCHEDULER_PARENT") + "/jobs"}'
+                          auth: {type: OAuth2}
+                          query:
+                            pageToken: '${token}'
+                        result: listed
+                    - each_job:
+                        for:
+                          value: job
+                          in: '${default(map.get(listed.body, "jobs"), [])}'
+                          steps:
+                            - name_parts:
+                                assign:
+                                  - parts: '${text.split(job.name, "/")}'
+                            - skip:
+                                switch:
+                                  - condition: '${job.state != "ENABLED" or parts[len(parts) - 1] in text.split(sys.get_env("KEEP_JOBS"), ",")}'
+                                    next: continue
+                            - pause_one:
+                                try:
+                                  steps:
+                                    - pause:
+                                        call: http.post
+                                        args:
+                                          url: '${"https://cloudscheduler.googleapis.com/v1/" + job.name + ":pause"}'
+                                          auth: {type: OAuth2}
+                                    - record_job:
+                                        assign:
+                                          - paused_jobs: '${list.concat(paused_jobs, job.name)}'
+                                    - log_job:
+                                        call: sys.log
+                                        args:
+                                          severity: WARNING
+                                          json: {event: spend_stop.changed, action: scheduler, job: '${job.name}'}
+                                except:
+                                  as: e
+                                  steps:
+                                    - record_job_failure:
+                                        assign:
+                                          - failures: '${list.concat(failures, job.name + ": " + json.encode_to_string(e))}'
+                                    - log_job_failure:
+                                        call: sys.log
+                                        args:
+                                          severity: ERROR
+                                          json: {event: spend_stop.failed, action: scheduler, job: '${job.name}', error: '${json.encode_to_string(e)}'}
+                    - next_page:
+                        assign:
+                          - token: '${default(map.get(listed.body, "nextPageToken"), "")}'
+                    - last_page:
+                        switch:
+                          - condition: '${token == ""}'
+                            next: break
+        except:
+          as: e
+          steps:
+            - record_list_failure:
+                assign:
+                  - failures: '${list.concat(failures, "scheduler: " + json.encode_to_string(e))}'
+            - log_list_failure:
+                call: sys.log
+                args:
+                  severity: ERROR
+                  json: {event: spend_stop.failed, action: scheduler, error: '${json.encode_to_string(e)}'}
+
+    - result:
+        call: sys.log
+        args:
+          severity: INFO
+          json: {event: spend_stop.result, stopped: '${stopped}', paused_jobs: '${paused_jobs}', failures: '${failures}'}
+    - done:
+        return: {act: true, dry_run: false, reason: stopping, stopped: '${stopped}', paused_jobs: '${paused_jobs}', failures: '${failures}'}
+
+    # Every "do nothing" ends here: one log line, and the reason as the result.
+    - refuse:
+        call: sys.log
+        args:
+          severity: '${severity}'
+          json: {event: spend_stop.decision, act: false, message: '${reason}'}
+    - refused:
+        return: {act: false, dry_run: '${dry_run}', reason: '${reason}', stopped: [], paused_jobs: [], failures: []}

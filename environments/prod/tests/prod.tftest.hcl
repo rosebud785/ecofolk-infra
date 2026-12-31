@@ -437,6 +437,45 @@ run "an_empty_contact_url_is_refused" {
   expect_failures = [var.contact_url]
 }
 
+# ecofolk-infra#270: the stop switch's two names are written out in its call, so these hold them to the real ones.
+run "spend_stop_call" {
+  command = plan
+
+  module {
+    source = "../dev/tests/module_call"
+  }
+
+  variables {
+    main_tf = file("main.tf")
+    name    = "spend_stop"
+  }
+
+  # If the call named either module, planning the switch on its own would pull that module in.
+  assert {
+    condition     = output.source == "../../modules/spend_stop" && length(regexall("module\\.(cloudsql|cloudrun_api)\\b", output.body)) == 0
+    error_message = "prod's spend_stop call must exist and must not mention module.cloudsql or module.cloudrun_api"
+  }
+}
+
+# If these ever differ, a stop would pause the nightly database export.
+run "prod_spend_stop_keeps_the_export_job" {
+  command = plan
+
+  assert {
+    condition     = one([for m in regexall("(?m)^\\s*keep_jobs\\s*=\\s*\\[\"([^\"]*)\"\\]$", run.spend_stop_call.body) : m[0]]) == module.cloudsql.export_job_name
+    error_message = "prod's spend_stop keep_jobs must be exactly module.cloudsql's nightly export job, ${module.cloudsql.export_job_name}"
+  }
+}
+
+run "prod_spend_stop_stops_the_api_service" {
+  command = plan
+
+  assert {
+    condition     = length(regexall("(?m)^\\s*api_service_name\\s*=\\s*local\\.api_service_name$", run.spend_stop_call.body)) == 1 && module.cloudrun_api.name == "ecofolk-api"
+    error_message = "prod's spend_stop must be given local.api_service_name, and that must be module.cloudrun_api's name"
+  }
+}
+
 # ecofolk-infra#179: the app registers /internal/sync-noaa-weather only when NOAA_CDO_TOKEN is set, so once the token
 # is listed (P11b) the mapping must resolve beside the job that calls the route.
 # KEEP THIS RUN LAST: it is the only apply, and a later run would see its state instead of the file's overrides.

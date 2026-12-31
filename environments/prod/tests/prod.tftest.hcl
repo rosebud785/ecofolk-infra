@@ -141,8 +141,8 @@ run "auth_settings" {
   command = plan
 
   assert {
-    condition     = output.authorized_domains == tolist(["localhost", "app.example.org"])
-    error_message = "authorized_domains must be exactly localhost plus the prod web host, found ${jsonencode(output.authorized_domains)}"
+    condition     = output.authorized_domains == tolist(["app.example.org"])
+    error_message = "authorized_domains must be exactly the prod web host, found ${jsonencode(output.authorized_domains)}"
   }
 }
 
@@ -154,8 +154,8 @@ run "auth_domains_fall_back_to_hosting_site" {
   }
 
   assert {
-    condition     = length(output.authorized_domains) == 2 && output.authorized_domains[0] == "localhost" && endswith(output.authorized_domains[1], ".web.app")
-    error_message = "with web_host unset, authorized_domains is localhost plus the Hosting site host only"
+    condition     = length(output.authorized_domains) == 1 && endswith(output.authorized_domains[0], ".web.app")
+    error_message = "with web_host unset, authorized_domains is the Hosting site host only"
   }
 }
 

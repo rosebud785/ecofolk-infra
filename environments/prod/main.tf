@@ -403,6 +403,9 @@ module "auth" {
   project_id = local.project_id
   web_host   = coalesce(var.web_host, module.web_hosting.default_host)
 
+  # ecofolk-infra#268: prod signs in from the live site's address only. The same host as web_host.
+  authorized_domains = [coalesce(var.web_host, module.web_hosting.default_host)]
+
   depends_on = [module.project]
 }
 

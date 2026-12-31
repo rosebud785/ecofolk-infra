@@ -292,9 +292,10 @@ jobs:
       # `node --version` prints inside the digest-pinned node:22-slim in ecofolk's Dockerfile (sha256:c3de60bf...).
       # When that digest moves, move this with it.
       - name: Pin Node to the API image's version
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.3'
+          package-manager-cache: false
 
       # build EVERYTHING before the first cloud mutation (web bundle included), as deploy-dev.sh 2b.
       - name: Install and build (shared, db, api, web)
@@ -338,9 +339,10 @@ jobs:
           persist-credentials: false
       # infra#298: same pin as the build job (the API image's Node).
       - name: Pin Node to the API image's version
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.23.3'
+          package-manager-cache: false
       # npm ci installs EXACTLY tools/firebase/package-lock.json (the whole transitive tree) and fails on any drift;
       # --ignore-scripts runs no dependency install script.
       - name: Install firebase-tools from the lockfile
@@ -484,7 +486,9 @@ jobs:
               exit 1
             fi
             if [ "$attempt" -ge 3 ]; then
-              echo "::error::registry pull failed on all 3 attempts (public.ecr.aws or Docker Hub rate limit). Nothing was deployed: no credentials existed. Wait 5 minutes and re-run the failed job once (runbook section 7)."
+              # ecofolk-infra#306: name what matched. The URL is left out: the status says why, and the log has the rest.
+              cause="$(grep -Eoi '429 Too Many Requests|toomanyrequests|unexpected status from GET request( to [^ ]+ [0-9]{3}[A-Za-z ]*)?' "$build_log" | tail -n 1 | sed -E 's# to [^ ]+:#:#')"
+              echo "::error::registry pull failed on all 3 attempts; the last match was '$cause' (public.ecr.aws or Docker Hub). Nothing was deployed: no credentials existed. Wait 5 minutes and re-run the failed job once (runbook section 7)."
               exit 1
             fi
             wait_s="${waits[$((attempt - 1))]}"

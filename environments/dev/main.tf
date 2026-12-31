@@ -495,6 +495,21 @@ module "billing_killswitch" {
   depends_on = [module.project]
 }
 
+# Spending stop switch (ecofolk-infra#270): stops the API and the scheduled jobs, except the nightly export,
+# once the month's cost reaches the module's share of its own budget. It only stops things. The budget and
+# the account are made by hand.
+module "spend_stop" {
+  source                = "../../modules/spend_stop"
+  project_id            = var.project_id
+  env                   = local.env
+  region                = module.project.region
+  api_service_name      = module.cloudrun_api.name
+  keep_jobs             = [module.cloudsql.export_job_name]
+  notification_channels = var.alert_notification_channels
+
+  depends_on = [module.project]
+}
+
 # Alerts (#24), uptime checks on the API's /health and the web root (#5), and the dashboard (#6), wired the
 # way PR #84 wires prod (issue #90, Architect ruling row 3256). The uptime checks probe only hosts that
 # already exist in dev: the API's Cloud Run run.app host, and the same web host module.auth uses (the
@@ -598,6 +613,7 @@ output "resource_names" {
     module.media_bucket.resource_names,
     module.web_hosting.resource_names,
     module.billing_killswitch.resource_names,
+    module.spend_stop.resource_names,
     module.monitoring.resource_names,
   )
   description = "Every resource name in the dev composition, as <type>/<name> (#13's dev/qa collision test)."

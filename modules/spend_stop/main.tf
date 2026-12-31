@@ -100,19 +100,19 @@ resource "google_eventarc_trigger" "budget" {
   depends_on = [google_project_service.apis]
 }
 
-# A stop, or a logged error (a failed action, a message that could not be read).
-resource "google_monitoring_alert_policy" "stopped_or_error" {
+# A stop. Its own policy: a shared one's hourly email could be used up by an error just before the stop.
+resource "google_monitoring_alert_policy" "stopped" {
   project               = var.project_id
-  display_name          = "EcoFolk: the spending stop switch acted or logged an error"
+  display_name          = "EcoFolk: the spending stop switch stopped something"
   combiner              = "OR"
   notification_channels = var.notification_channels
   user_labels           = { env = var.env }
 
   conditions {
-    display_name = "The switch stopped something, or logged an error"
+    display_name = "The switch stopped something"
 
     condition_matched_log {
-      filter = "${local.log_scope} AND (jsonPayload.event=\"spend_stop.changed\" OR severity>=ERROR)"
+      filter = "${local.log_scope} AND jsonPayload.event=\"spend_stop.changed\""
     }
   }
 
@@ -126,10 +126,39 @@ resource "google_monitoring_alert_policy" "stopped_or_error" {
   documentation {
     mime_type = "text/markdown"
     content   = <<-EOT
-      **What happened:** the spending stop switch (`${local.name}`) stopped something because the month's cost reached its limit, or it logged an error. A stop takes the app down on purpose. Nothing is deleted.
+      **What happened:** the spending stop switch (`${local.name}`) stopped something because the month's cost reached its limit. A stop takes the app down on purpose. Nothing is deleted.
 
-      **First thing to do:** open Workflows → `${local.name}` → Executions and read the latest results and `spend_stop.*` log lines. While the switch has stopped production, nobody deploys or applies. Find the cause of the cost before restarting.
+      **First thing to do:** open Workflows → `${local.name}` → Executions and read the results. While the switch has stopped production, nobody deploys or applies. Find the cause of the cost before restarting.
     EOT
+  }
+}
+
+# A logged error: a failed action, or a message that could not be read.
+resource "google_monitoring_alert_policy" "error" {
+  project               = var.project_id
+  display_name          = "EcoFolk: the spending stop switch logged an error"
+  combiner              = "OR"
+  notification_channels = var.notification_channels
+  user_labels           = { env = var.env }
+
+  conditions {
+    display_name = "The switch logged an error"
+
+    condition_matched_log {
+      filter = "${local.log_scope} AND severity>=ERROR"
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "3600s"
+    }
+    auto_close = "86400s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "The spending stop switch (`${local.name}`) logged an error: an action failed, or a message could not be read. Open Workflows → `${local.name}` → Executions and read the `spend_stop.*` log lines."
   }
 }
 

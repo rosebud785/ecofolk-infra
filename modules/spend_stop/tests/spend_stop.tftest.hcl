@@ -59,6 +59,26 @@ run "the_topic_starts_the_workflow" {
   }
 }
 
+# A shared alert sends one email an hour, so an error could hide a real stop.
+run "a_stop_has_its_own_alert" {
+  command = plan
+
+  assert {
+    condition     = strcontains(google_monitoring_alert_policy.stopped.conditions[0].condition_matched_log[0].filter, "spend_stop.changed") && !strcontains(google_monitoring_alert_policy.stopped.conditions[0].condition_matched_log[0].filter, "severity")
+    error_message = "the stop alert must match the stop event only, never a severity"
+  }
+
+  assert {
+    condition     = strcontains(google_monitoring_alert_policy.error.conditions[0].condition_matched_log[0].filter, "severity>=ERROR") && !strcontains(google_monitoring_alert_policy.error.conditions[0].condition_matched_log[0].filter, "spend_stop.changed")
+    error_message = "the error alert must match errors only"
+  }
+
+  assert {
+    condition     = google_monitoring_alert_policy.stopped.display_name != google_monitoring_alert_policy.error.display_name
+    error_message = "the two alerts need their own display names"
+  }
+}
+
 run "enables_only_its_four_apis" {
   command = plan
 

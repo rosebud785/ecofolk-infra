@@ -15,7 +15,8 @@ output "resource_names" {
     "google_pubsub_topic/${google_pubsub_topic.budget.name}",
     "google_workflows_workflow/${google_workflows_workflow.spend_stop.name}",
     "google_eventarc_trigger/${google_eventarc_trigger.budget.name}",
-    "google_monitoring_alert_policy/${google_monitoring_alert_policy.stopped_or_error.display_name}",
+    "google_monitoring_alert_policy/${google_monitoring_alert_policy.stopped.display_name}",
+    "google_monitoring_alert_policy/${google_monitoring_alert_policy.error.display_name}",
     "google_monitoring_alert_policy/${google_monitoring_alert_policy.run_failed.display_name}",
   ]
   description = "Every resource this module names, as <type>/<name>."

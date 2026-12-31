@@ -7,7 +7,7 @@ anything back on.
 ## What it manages
 
 A Pub/Sub topic, an Eventarc trigger and a Google Cloud Workflow ([`workflow.yaml`](workflow.yaml)), all
-named `ecofolk-<env>-spend-stop` and all in Montréal, the four APIs they need, and two alerts.
+named `ecofolk-<env>-spend-stop` and all in Montréal, the four APIs they need, and three alerts (a stop, a logged error, a failed run).
 
 ## When it stops
 
@@ -69,8 +69,9 @@ IAM.
 | Name | Type |
 |------|------|
 | [google_eventarc_trigger.budget](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/eventarc_trigger) | resource |
+| [google_monitoring_alert_policy.error](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
 | [google_monitoring_alert_policy.run_failed](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
-| [google_monitoring_alert_policy.stopped_or_error](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
+| [google_monitoring_alert_policy.stopped](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_alert_policy) | resource |
 | [google_project_service.apis](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/project_service) | resource |
 | [google_pubsub_topic.budget](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/pubsub_topic) | resource |
 | [google_workflows_workflow.spend_stop](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/workflows_workflow) | resource |

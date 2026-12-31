@@ -1348,6 +1348,8 @@ cost was reached before restarting.
    `ecofolk-prod-spend-stop`. The new amount must be high enough that this month's cost is below the stop share of it.
    Without this, Google's next message stops the app again.
 2. **Then run the restart paste.** It starts the server again and resumes exactly the jobs the switch paused.
+   A late message still carrying the old budget can stop the app once more. If that happens, run the restart paste
+   again.
    - Where the paste is kept: **TO BE CONFIRMED** (it has to be reachable from a phone).
    - How long the restart takes: **TO BE CONFIRMED** (to be timed on dev).
 3. Check that the app works and that the same server version answers. Tell the Deployer.

@@ -8,16 +8,15 @@ output "workflow_name" {
   description = "The workflow's name, which is also the topic's, the trigger's and the budget's."
 }
 
+# The API enables are left out: enabling one is not a name anything can collide on, and dev's composition
+# already enables two of these from another module.
 output "resource_names" {
-  value = concat(
-    [for s in google_project_service.apis : "google_project_service/${s.service}"],
-    [
-      "google_pubsub_topic/${google_pubsub_topic.budget.name}",
-      "google_workflows_workflow/${google_workflows_workflow.spend_stop.name}",
-      "google_eventarc_trigger/${google_eventarc_trigger.budget.name}",
-      "google_monitoring_alert_policy/${google_monitoring_alert_policy.stopped_or_error.display_name}",
-      "google_monitoring_alert_policy/${google_monitoring_alert_policy.run_failed.display_name}",
-    ],
-  )
-  description = "Every resource name this module sets, as <type>/<name>."
+  value = [
+    "google_pubsub_topic/${google_pubsub_topic.budget.name}",
+    "google_workflows_workflow/${google_workflows_workflow.spend_stop.name}",
+    "google_eventarc_trigger/${google_eventarc_trigger.budget.name}",
+    "google_monitoring_alert_policy/${google_monitoring_alert_policy.stopped_or_error.display_name}",
+    "google_monitoring_alert_policy/${google_monitoring_alert_policy.run_failed.display_name}",
+  ]
+  description = "Every resource this module names, as <type>/<name>."
 }

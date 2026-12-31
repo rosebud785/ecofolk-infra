@@ -92,7 +92,7 @@ IAM.
 
 | Name | Description |
 |------|-------------|
-| resource_names | Every resource name this module sets, as <type>/<name>. |
+| resource_names | Every resource this module names, as <type>/<name>. |
 | topic_id | The budget topic (projects/<project>/topics/<name>), for wiring the budget by hand. |
 | workflow_name | The workflow's name, which is also the topic's, the trigger's and the budget's. |
 <!-- END_TF_DOCS -->
